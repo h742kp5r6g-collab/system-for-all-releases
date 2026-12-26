@@ -13,7 +13,7 @@
     :root { --ink: #f1eff8; --muted: #b3afc4; --line: #2e2b3a; --bg: #14121b; --card: #1d1a27; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  body { margin: 0; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; color: var(--ink); background: var(--bg); }
   a { color: var(--accent); }
   .wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
   header { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
@@ -64,7 +64,7 @@
     <img src="logo.svg" alt="">
     <strong>System for All</strong>
     <div class="langs" role="group" aria-label="Language">
-      <button data-lang="en">English</button> <button data-lang="sv">Svenska</button> <button data-lang="it">Italiano</button>
+      <button data-lang="en">English</button> <button data-lang="sv">Svenska</button> <button data-lang="it">Italiano</button> <button data-lang="zh">中文</button>
     </div>
   </header>
 
@@ -173,6 +173,31 @@ const T = {
   req: "Det här behöver du", r1: "En 64-bitars dator från cirka 2012 eller nyare, med 4 GB minne eller mer", r2: "32 GB ledigt på disken (mer för många Android-appar och spel)",
   r3: "En USB-sticka på 8 GB eller mer (allt på den raderas)", r4: "Internet när du installerar, för Android och apparna",
   adv: "För experter", advn: "Själva stickfilen, att skriva med Rufus (DD-läge) eller balenaEtcher, och dess fingeravtryck:", all: "alla nedladdningar" },
+ zh: { h1: "适合全家人的轻量、安全的系统", lead: "装在你现有的电脑上，即使是只有 4 GB 内存的旧电脑。安卓应用、儿童账户、作业帮助和私人 AI，一应俱全。",
+  win: "下载 Windows 版", win_note: "make-stick.cmd · 双击运行", mac: "下载 Mac 版", mac_note: "make-stick-mac.zip · 打开后右键 → 打开",
+  free: "免费。版本", stick: "需要一个 8 GB 或更大的 U 盘", how: "使用方法",
+  s1: "制作 U 盘", s1n: "把文件保存到桌面并双击。它会下载 System for All，检查文件是否正版，然后写入 U 盘。只会显示 U 盘，擦除前会先询问你。",
+  s2: "用 U 盘启动电脑", s2n: "插入 U 盘，打开电脑，按启动菜单键（通常是 F12、F9、F11 或 Esc），然后选择 U 盘。不安装也可以先试用全部功能。",
+  s3: "安装在 Windows 旁边", s3n: "点击“安装”。Windows 会保留，什么都不会丢失。第一次登录后你可以选择：保留 Windows，或者复制你的文件并把它的空间交给 System for All。",
+  kb: "同时保留 Windows：在硬盘上腾出空间", kbn: "安装程序会帮你划分硬盘。先在 Windows 里花几分钟准备，确保可以顺利完成。",
+  kb1: "安装前：在 Windows 中（5 分钟）", b1: "备份重要文件", b1n: "把照片和文档复制到 U 盘、移动硬盘或云端。原则上不会丢失任何东西，但备份总是明智的。",
+  b2: "检查可用空间", b2n: "打开“文件资源管理器”，然后点“此电脑”。C 盘至少需要 40 GB 可用空间：32 GB 给 System for All，再给 Windows 留一些。空间越多，能装的应用和游戏就越多。",
+  b3: "关闭快速启动", b3n: "控制面板 → 电源选项 → “选择电源按钮的功能” → “更改当前不可用的设置” → 取消勾选“启用快速启动” → 保存修改。否则 Windows 会让硬盘处于半休眠状态，无法调整大小。",
+  b4: "如果开启了磁盘加密，请关闭", b4n: "设置 → 隐私和安全性 → 设备加密（或控制面板中的 BitLocker）：关闭它，并等到提示已完成。加密锁定的硬盘无法划分。",
+  b5: "重启一次，然后从 U 盘启动", b5n: "请用“重启”，不要用“关机”。然后用 System for All 的 U 盘启动电脑。",
+  kb2: "安装时：选择如何划分", kb2n: "在“System for All 装在哪里？”这一步选择“安装在 Windows 旁边”。拖动两部分之间的分隔线，决定各自分到多少空间：",
+  g1: "如果你还要用 Windows，至少给它留 60 GB（文件多的话留更多）。", g2: "给 System for All 至少 32 GB；玩安卓游戏建议 64 GB 或更多。", g3: "拿不准？一半一半就很好。",
+  tipn: "安装程序提示无法腾出空间？启动 Windows，以管理员身份打开“命令提示符”，输入 chkdsk C: /f，回答 Y 并重启：Windows 会检查硬盘。然后再试一次。",
+  kb3: "安装后：每次开机", kb3n: "电脑开机时会出现一个简短的菜单，可以选择 System for All 或 Windows。第一次登录后，System for All 还会提供复制 Windows 文件的选项；如果你以后不再用 Windows，也可以把它的空间交给 System for All。",
+  what: "你能得到什么", f1: "安卓应用", f1n: "在电脑上使用 Google Play 和你的安卓应用，全家共享。",
+  f2: "儿童账户", f2n: "每个孩子一个账户，屏幕时间只计算真正使用的时间，还有网页过滤和家长 PIN 码。断网也能用。",
+  f3: "Erika，私人 AI", f3n: "本地运行的 AI 留在电脑里，家长允许时也可以用 Claude。她做任何事之前都会先征求同意。",
+  f4: "作业帮助", f4n: "“学习”会按孩子的年级来讲解。孩子的名字永远不会发送到网上。",
+  f5: "游戏和影视", f5n: "Xbox Cloud、Fortnite、Minecraft、Netflix、Disney+、YouTube 等等；一次只运行一个游戏，保持流畅。",
+  f6: "自动保持安全", f6n: "夜间自动安装带签名的更新并可撤销，每天安装安全修复，自带防火墙，并支持开启安全启动（Secure Boot）。",
+  req: "你需要准备", r1: "一台大约 2012 年或更新的 64 位电脑或笔记本，内存 4 GB 或以上", r2: "硬盘上有 32 GB 可用空间（安卓应用和游戏多的话需要更多）",
+  r3: "一个 8 GB 或更大的 U 盘（上面的所有内容都会被擦除）", r4: "安装时需要联网，用于安卓和各种应用",
+  adv: "高级用户", advn: "U 盘镜像文件本身，可以用 Rufus（DD 模式）或 balenaEtcher 写入，以及它的校验指纹：", all: "全部下载" },
  it: { h1: "Un sistema leggero e sicuro per tutta la famiglia", lead: "Sul PC che hai già, anche uno vecchio con 4 GB. App Android, account per i bambini, aiuto per i compiti e un'IA privata, in un unico posto.",
   win: "Scarica per Windows", win_note: "make-stick.cmd · fai doppio clic", mac: "Scarica per Mac", mac_note: "make-stick-mac.zip · apri, clic destro → Apri",
   free: "Gratis. Versione", stick: "serve una chiavetta USB da 8 GB o più", how: "Come funziona",
@@ -204,7 +229,7 @@ document.querySelectorAll("[data-t]").forEach(e => EN[e.dataset.t] = e.textConte
 function setLang(code) {
   const words = T[code] || EN;
   document.querySelectorAll("[data-t]").forEach(e => e.textContent = words[e.dataset.t] || EN[e.dataset.t]);
-  document.documentElement.lang = T[code] ? code : "en";
+  document.documentElement.lang = T[code] ? (code === "zh" ? "zh-Hans" : code) : "en";
   document.querySelectorAll(".langs button").forEach(b => b.classList.toggle("on", b.dataset.lang === (T[code] ? code : "en")));
   try { localStorage.setItem("sfa-lang", code); } catch (e) {}
 }
