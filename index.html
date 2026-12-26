@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System for All - a light, safe system for the whole family</title>
+<meta name="description" content="System for All: a light, safe system for the whole family, on the PC you already have. Android apps, children's accounts, a private AI, automatic updates. Free download for Windows and Mac.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta name="theme-color" content="#7c3aed">
+<style>
+  :root { --accent: #7c3aed; --accent2: #4f6bed; --ink: #1c1b22; --muted: #5d5b6b; --line: #e7e4ef; --bg: #faf9fd; --card: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #f1eff8; --muted: #b3afc4; --line: #2e2b3a; --bg: #14121b; --card: #1d1a27; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  a { color: var(--accent); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
+  header img { width: 40px; height: 40px; }
+  header strong { font-size: 20px; flex: 1; }
+  .langs button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer; }
+  .langs button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .hero { text-align: center; padding: 44px 0 26px; }
+  .hero img { width: 96px; height: 96px; }
+  h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.15; margin: 14px 0 10px; }
+  .lead { font-size: 20px; color: var(--muted); max-width: 640px; margin: 0 auto; }
+  .downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 30px 0 8px; }
+  .btn { display: inline-flex; flex-direction: column; align-items: center; min-width: 250px; padding: 16px 22px; border-radius: 16px;
+         background: var(--card); border: 2px solid var(--line); color: var(--ink); text-decoration: none; }
+  .btn b { font-size: 19px; }
+  .btn span { font-size: 14px; color: var(--muted); }
+  .btn.main { background: linear-gradient(180deg, #8b5cf6, var(--accent)); border-color: transparent; color: #fff; }
+  .btn.main span { color: #ede9fe; }
+  .small { font-size: 14px; color: var(--muted); text-align: center; }
+  section { padding: 34px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 26px; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); }
+  .emoji { font-size: 28px; }
+  ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; counter-reset: s; }
+  ol.steps li { counter-increment: s; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 16px 64px; position: relative; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 18px; top: 16px; width: 32px; height: 32px; border-radius: 50%;
+                        background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; }
+  ol.steps b { display: block; }
+  ol.steps span { color: var(--muted); }
+  ul.req { margin: 0; padding-left: 20px; }
+  ul.req li { margin: 4px 0; }
+  code { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 14px; word-break: break-all; }
+  footer { padding: 30px 0 50px; color: var(--muted); font-size: 14px; text-align: center; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo.svg" alt="">
+    <strong>System for All</strong>
+    <div class="langs" role="group" aria-label="Language">
+      <button data-lang="en">English</button> <button data-lang="sv">Svenska</button> <button data-lang="it">Italiano</button>
+    </div>
+  </header>
+
+  <div class="hero">
+    <img src="logo.svg" alt="System for All">
+    <h1 data-t="h1">A light, safe system for the whole family</h1>
+    <p class="lead" data-t="lead">On the PC you already have, even an old one with 4 GB. Android apps, children's accounts, homework help and a private AI, in one place.</p>
+    <div class="downloads">
+      <a class="btn" id="win" href="https://github.com/h742kp5r6g-collab/system-for-all-releases/releases/download/stick-latest/make-stick.cmd">
+        <b data-t="win">Download for Windows</b><span data-t="win_note">make-stick.cmd · double-click it</span></a>
+      <a class="btn" id="mac" href="https://github.com/h742kp5r6g-collab/system-for-all-releases/releases/download/stick-latest/make-stick-mac.zip">
+        <b data-t="mac">Download for Mac</b><span data-t="mac_note">make-stick-mac.zip · open, right-click → Open</span></a>
+    </div>
+    <p class="small"><span data-t="free">Free. Version</span> 0.17 · <span data-t="stick">needs a USB stick of 8 GB or more</span></p>
+  </div>
+
+  <section>
+    <h2 data-t="how">How it works</h2>
+    <ol class="steps">
+      <li><b data-t="s1">Make the stick</b><span data-t="s1n">Save the file on your desktop and double-click it. It downloads System for All, checks that it is genuine, and writes it to the USB stick. Only USB sticks are shown, and it asks before erasing.</span></li>
+      <li><b data-t="s2">Start the PC from the stick</b><span data-t="s2n">Put the stick in, switch the PC on and press its start-up menu key (often F12, F9, F11 or Esc), then choose the USB stick. You can try everything without installing.</span></li>
+      <li><b data-t="s3">Install next to Windows</b><span data-t="s3n">Press Install. Windows stays, so nothing is lost. After the first login you choose: keep Windows next to it, or copy your files and give its space to System for All.</span></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2 data-t="what">What you get</h2>
+    <div class="grid">
+      <div class="card"><div class="emoji">🤖</div><h3 data-t="f1">Android apps</h3><p data-t="f1n">Google Play and your Android apps on the PC, shared by the whole family.</p></div>
+      <div class="card"><div class="emoji">👨‍👩‍👧</div><h3 data-t="f2">Children's accounts</h3><p data-t="f2n">One account per child, screen time that counts real use, a web filter and a parent PIN. It works offline too.</p></div>
+      <div class="card"><div class="emoji">✨</div><h3 data-t="f3">Erika, a private AI</h3><p data-t="f3n">A local brain that stays on the computer, and Claude when a parent allows it. She always asks before doing anything.</p></div>
+      <div class="card"><div class="emoji">📚</div><h3 data-t="f4">Homework help</h3><p data-t="f4n">Learn explains at each child's school year. Children's names are never sent online.</p></div>
+      <div class="card"><div class="emoji">🎮</div><h3 data-t="f5">Games and films</h3><p data-t="f5n">Xbox Cloud, Fortnite, Minecraft, Netflix, Disney+, YouTube and more; one game at a time, so it stays smooth.</p></div>
+      <div class="card"><div class="emoji">🛡️</div><h3 data-t="f6">Safe by itself</h3><p data-t="f6n">Signed updates at night with Undo, daily security fixes, a firewall, and it starts with Secure Boot on.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-t="req">What you need</h2>
+    <ul class="req">
+      <li data-t="r1">A 64-bit PC or laptop from about 2012 or newer, with 4 GB of memory or more</li>
+      <li data-t="r2">32 GB free on the disk (more for many Android apps and games)</li>
+      <li data-t="r3">A USB stick of 8 GB or more (everything on it is erased)</li>
+      <li data-t="r4">Internet while installing, for Android and the apps</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 data-t="adv">For experts</h2>
+    <p data-t="advn">The stick file itself, to write with Rufus (DD mode) or balenaEtcher, and its fingerprint:</p>
+    <p><a href="https://github.com/h742kp5r6g-collab/system-for-all-releases/releases/download/stick-latest/system-for-all-amd64.iso">system-for-all-amd64.iso</a>
+       · <a href="https://github.com/h742kp5r6g-collab/system-for-all-releases/releases/download/stick-latest/stick.json">stick.json (SHA-256)</a>
+       · <a href="https://github.com/h742kp5r6g-collab/system-for-all-releases/releases" data-t="all">all downloads</a></p>
+  </section>
+
+  <footer>© 2026 Giulio Castaldo · System for All</footer>
+</div>
+<script>
+const T = {
+ sv: { h1: "Ett lätt, säkert system för hela familjen", lead: "På datorn du redan har, även en gammal med 4 GB. Android-appar, barnkonton, läxhjälp och en privat AI, på ett ställe.",
+  win: "Ladda ner för Windows", win_note: "make-stick.cmd · dubbelklicka på den", mac: "Ladda ner för Mac", mac_note: "make-stick-mac.zip · öppna, högerklicka → Öppna",
+  free: "Gratis. Version", stick: "behöver en USB-sticka på 8 GB eller mer", how: "Så fungerar det",
+  s1: "Gör stickan", s1n: "Spara filen på skrivbordet och dubbelklicka. Den laddar ner System for All, kontrollerar att det är äkta och skriver det till USB-stickan. Bara USB-stickor visas, och den frågar innan något raderas.",
+  s2: "Starta datorn från stickan", s2n: "Sätt i stickan, slå på datorn och tryck på startmenyns tangent (ofta F12, F9, F11 eller Esc) och välj USB-stickan. Du kan prova allt utan att installera.",
+  s3: "Installera bredvid Windows", s3n: "Tryck på Installera. Windows finns kvar, så inget försvinner. Efter första inloggningen väljer du: behåll Windows bredvid, eller kopiera dina filer och ge dess plats till System for All.",
+  what: "Det här får du", f1: "Android-appar", f1n: "Google Play och dina Android-appar på datorn, delade av hela familjen.",
+  f2: "Barnkonton", f2n: "Ett konto per barn, skärmtid som räknar riktig användning, ett webbfilter och en föräldra-PIN. Fungerar även utan internet.",
+  f3: "Erika, en privat AI", f3n: "En lokal hjärna som stannar på datorn, och Claude när en förälder tillåter det. Hon frågar alltid innan hon gör något.",
+  f4: "Läxhjälp", f4n: "Lära förklarar på varje barns årskurs. Barnens namn skickas aldrig ut på nätet.",
+  f5: "Spel och film", f5n: "Xbox Cloud, Fortnite, Minecraft, Netflix, Disney+, YouTube med mera; ett spel i taget, så allt går smidigt.",
+  f6: "Säkert av sig självt", f6n: "Signerade uppdateringar på natten med Ångra, dagliga säkerhetsfixar, en brandvägg, och det startar med Secure Boot på.",
+  req: "Det här behöver du", r1: "En 64-bitars dator från cirka 2012 eller nyare, med 4 GB minne eller mer", r2: "32 GB ledigt på disken (mer för många Android-appar och spel)",
+  r3: "En USB-sticka på 8 GB eller mer (allt på den raderas)", r4: "Internet när du installerar, för Android och apparna",
+  adv: "För experter", advn: "Själva stickfilen, att skriva med Rufus (DD-läge) eller balenaEtcher, och dess fingeravtryck:", all: "alla nedladdningar" },
+ it: { h1: "Un sistema leggero e sicuro per tutta la famiglia", lead: "Sul PC che hai già, anche uno vecchio con 4 GB. App Android, account per i bambini, aiuto per i compiti e un'IA privata, in un unico posto.",
+  win: "Scarica per Windows", win_note: "make-stick.cmd · fai doppio clic", mac: "Scarica per Mac", mac_note: "make-stick-mac.zip · apri, clic destro → Apri",
+  free: "Gratis. Versione", stick: "serve una chiavetta USB da 8 GB o più", how: "Come funziona",
+  s1: "Crea la chiavetta", s1n: "Salva il file sulla scrivania e fai doppio clic. Scarica System for All, controlla che sia autentico e lo scrive sulla chiavetta USB. Mostra solo chiavette USB e chiede prima di cancellare.",
+  s2: "Avvia il PC dalla chiavetta", s2n: "Inserisci la chiavetta, accendi il PC, premi il tasto del menu di avvio (spesso F12, F9, F11 o Esc) e scegli la chiavetta USB. Puoi provare tutto senza installare.",
+  s3: "Installa accanto a Windows", s3n: "Premi Installa. Windows resta, quindi non si perde nulla. Dopo il primo accesso scegli: tenere Windows accanto, oppure copiare i tuoi file e dare il suo spazio a System for All.",
+  what: "Cosa ottieni", f1: "App Android", f1n: "Google Play e le tue app Android sul PC, condivise da tutta la famiglia.",
+  f2: "Account per i bambini", f2n: "Un account per ogni bambino, tempo schermo che conta l'uso reale, un filtro web e un PIN genitori. Funziona anche senza internet.",
+  f3: "Erika, un'IA privata", f3n: "Un cervello locale che resta sul computer, e Claude quando un genitore lo permette. Chiede sempre prima di fare qualcosa.",
+  f4: "Aiuto per i compiti", f4n: "Impara spiega secondo la classe di ogni bambino. I nomi dei bambini non vengono mai inviati online.",
+  f5: "Giochi e film", f5n: "Xbox Cloud, Fortnite, Minecraft, Netflix, Disney+, YouTube e altro; un gioco alla volta, così resta fluido.",
+  f6: "Sicuro da solo", f6n: "Aggiornamenti firmati di notte con Annulla, correzioni di sicurezza ogni giorno, un firewall, e si avvia con Secure Boot attivo.",
+  req: "Cosa serve", r1: "Un PC o portatile a 64 bit dal 2012 circa in poi, con 4 GB di memoria o più", r2: "32 GB liberi sul disco (di più per tante app Android e giochi)",
+  r3: "Una chiavetta USB da 8 GB o più (tutto ciò che contiene viene cancellato)", r4: "Internet durante l'installazione, per Android e le app",
+  adv: "Per esperti", advn: "Il file della chiavetta, da scrivere con Rufus (modalità DD) o balenaEtcher, e la sua impronta:", all: "tutti i download" }
+};
+const EN = {};
+document.querySelectorAll("[data-t]").forEach(e => EN[e.dataset.t] = e.textContent);
+function setLang(code) {
+  const words = T[code] || EN;
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = words[e.dataset.t] || EN[e.dataset.t]);
+  document.documentElement.lang = T[code] ? code : "en";
+  document.querySelectorAll(".langs button").forEach(b => b.classList.toggle("on", b.dataset.lang === (T[code] ? code : "en")));
+  try { localStorage.setItem("sfa-lang", code); } catch (e) {}
+}
+let saved = null;
+try { saved = localStorage.getItem("sfa-lang"); } catch (e) {}
+setLang(saved || (navigator.language || "en").slice(0, 2));
+document.querySelectorAll(".langs button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+// the visitor's own computer first, as the coloured button
+const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+document.getElementById(mac ? "mac" : "win").classList.add("main");
+if (mac) document.querySelector(".downloads").prepend(document.getElementById("mac"));
+</script>
+</body>
+</html>
