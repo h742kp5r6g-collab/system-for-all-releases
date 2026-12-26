@@ -49,6 +49,12 @@
   ul.req { margin: 0; padding-left: 20px; }
   ul.req li { margin: 4px 0; }
   code { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 14px; word-break: break-all; }
+  .disk { display: flex; height: 54px; border-radius: 12px; overflow: hidden; margin: 14px 0 6px; font-weight: 600; color: #fff; font-size: 15px; }
+  .disk div { display: grid; place-items: center; }
+  .disk .win { background: #3b82f6; flex: 55; }
+  .disk .sfa { background: var(--accent); flex: 45; }
+  .disk .grip { flex: 0 0 10px; background: #fff; box-shadow: 0 0 0 2px #1c1b22 inset; cursor: ew-resize; }
+  .tip { background: var(--card); border: 1px solid var(--line); border-left: 4px solid #f59e0b; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
   footer { padding: 30px 0 50px; color: var(--muted); font-size: 14px; text-align: center; border-top: 1px solid var(--line); }
 </style>
 </head>
@@ -82,6 +88,30 @@
       <li><b data-t="s2">Start the PC from the stick</b><span data-t="s2n">Put the stick in, switch the PC on and press its start-up menu key (often F12, F9, F11 or Esc), then choose the USB stick. You can try everything without installing.</span></li>
       <li><b data-t="s3">Install next to Windows</b><span data-t="s3n">Press Install. Windows stays, so nothing is lost. After the first login you choose: keep Windows next to it, or copy your files and give its space to System for All.</span></li>
     </ol>
+  </section>
+
+  <section id="keep-both">
+    <h2 data-t="kb">Keep Windows too: make space on the disk</h2>
+    <p data-t="kbn">The installer splits the disk for you. A few minutes in Windows first make sure it can.</p>
+    <h3 data-t="kb1">Before: in Windows (5 minutes)</h3>
+    <ol class="steps">
+      <li><b data-t="b1">Save your important files</b><span data-t="b1n">Copy photos and documents to a USB disk or the cloud. Nothing should be lost, but a copy is always wise.</span></li>
+      <li><b data-t="b2">Check the free space</b><span data-t="b2n">Open File Explorer, then This PC. Disk C: needs at least 40 GB free: 32 GB for System for All and some room left for Windows. More free space means more room for apps and games.</span></li>
+      <li><b data-t="b3">Turn off Fast Startup</b><span data-t="b3n">Control Panel, Power Options, "Choose what the power buttons do", "Change settings that are currently unavailable", untick "Turn on fast startup", Save. Otherwise Windows keeps the disk half asleep and it cannot be resized.</span></li>
+      <li><b data-t="b4">Turn off disk encryption if it is on</b><span data-t="b4n">Settings, Privacy &amp; security, Device encryption (or BitLocker in Control Panel): turn it off and wait until it says it is finished. A locked disk cannot be split.</span></li>
+      <li><b data-t="b5">Restart once, then start from the stick</b><span data-t="b5n">Use Restart, not Shut down. Then start the PC from the System for All stick.</span></li>
+    </ol>
+    <h3 data-t="kb2">While installing: choose the split</h3>
+    <p data-t="kb2n">At "Where should System for All go?" choose Install next to Windows. Drag the line between the two parts to choose how much each gets:</p>
+    <div class="disk" aria-hidden="true"><div class="win">Windows</div><div class="grip"></div><div class="sfa">System for All</div></div>
+    <ul class="req">
+      <li data-t="g1">Keep Windows at least 60 GB if you still use it (more if it holds many files).</li>
+      <li data-t="g2">Give System for All at least 32 GB; 64 GB or more for Android games.</li>
+      <li data-t="g3">Not sure? Half and half is a good choice.</li>
+    </ul>
+    <div class="tip" data-t="tipn">The installer says it cannot make space? Start Windows, open Command Prompt as administrator, type chkdsk C: /f, answer Y and restart: Windows checks the disk. Then try again.</div>
+    <h3 data-t="kb3">After: every start</h3>
+    <p data-t="kb3n">When the PC starts, a short menu lets you choose System for All or Windows. After the first login, System for All also offers to copy your Windows files, or to give Windows' space to System for All later if you stop using Windows.</p>
   </section>
 
   <section>
@@ -124,6 +154,16 @@ const T = {
   s1: "Gör stickan", s1n: "Spara filen på skrivbordet och dubbelklicka. Den laddar ner System for All, kontrollerar att det är äkta och skriver det till USB-stickan. Bara USB-stickor visas, och den frågar innan något raderas.",
   s2: "Starta datorn från stickan", s2n: "Sätt i stickan, slå på datorn och tryck på startmenyns tangent (ofta F12, F9, F11 eller Esc) och välj USB-stickan. Du kan prova allt utan att installera.",
   s3: "Installera bredvid Windows", s3n: "Tryck på Installera. Windows finns kvar, så inget försvinner. Efter första inloggningen väljer du: behåll Windows bredvid, eller kopiera dina filer och ge dess plats till System for All.",
+  kb: "Behåll Windows också: gör plats på disken", kbn: "Installationsprogrammet delar disken åt dig. Några minuter i Windows först gör att det går.",
+  kb1: "Före: i Windows (5 minuter)", b1: "Spara dina viktiga filer", b1n: "Kopiera foton och dokument till en USB-disk eller molnet. Inget ska försvinna, men en kopia är alltid klokt.",
+  b2: "Kontrollera ledigt utrymme", b2n: "Öppna Utforskaren och sedan Den här datorn. Disk C: behöver minst 40 GB ledigt: 32 GB för System for All och lite plats kvar till Windows. Mer ledigt utrymme ger mer plats för appar och spel.",
+  b3: "Stäng av Snabbstart", b3n: "Kontrollpanelen, Energialternativ, \"Välj vad strömbrytarna ska göra\", \"Ändra inställningar som inte är tillgängliga för närvarande\", avmarkera \"Aktivera snabbstart\", Spara. Annars håller Windows disken halvsovande och den kan inte ändras.",
+  b4: "Stäng av diskkryptering om den är på", b4n: "Inställningar, Sekretess och säkerhet, Enhetskryptering (eller BitLocker i Kontrollpanelen): stäng av den och vänta tills det står att den är klar. En låst disk kan inte delas.",
+  b5: "Starta om en gång, starta sedan från stickan", b5n: "Använd Starta om, inte Stäng av. Starta sedan datorn från System for All-stickan.",
+  kb2: "Under installationen: välj delningen", kb2n: "Vid \"Var ska System for All installeras?\" väljer du Installera bredvid Windows. Dra linjen mellan delarna för att välja hur mycket var och en får:",
+  g1: "Behåll minst 60 GB för Windows om du fortfarande använder det (mer om det har många filer).", g2: "Ge System for All minst 32 GB; 64 GB eller mer för Android-spel.", g3: "Osäker? Hälften var är ett bra val.",
+  tipn: "Säger installationsprogrammet att det inte kan göra plats? Starta Windows, öppna Kommandotolken som administratör, skriv chkdsk C: /f, svara J och starta om: Windows kontrollerar disken. Försök sedan igen.",
+  kb3: "Efteråt: varje start", kb3n: "När datorn startar kan du i en kort meny välja System for All eller Windows. Efter första inloggningen erbjuder System for All också att kopiera dina Windows-filer, eller att senare ge Windows plats till System for All om du slutar använda Windows.",
   what: "Det här får du", f1: "Android-appar", f1n: "Google Play och dina Android-appar på datorn, delade av hela familjen.",
   f2: "Barnkonton", f2n: "Ett konto per barn, skärmtid som räknar riktig användning, ett webbfilter och en föräldra-PIN. Fungerar även utan internet.",
   f3: "Erika, en privat AI", f3n: "En lokal hjärna som stannar på datorn, och Claude när en förälder tillåter det. Hon frågar alltid innan hon gör något.",
@@ -139,6 +179,16 @@ const T = {
   s1: "Crea la chiavetta", s1n: "Salva il file sulla scrivania e fai doppio clic. Scarica System for All, controlla che sia autentico e lo scrive sulla chiavetta USB. Mostra solo chiavette USB e chiede prima di cancellare.",
   s2: "Avvia il PC dalla chiavetta", s2n: "Inserisci la chiavetta, accendi il PC, premi il tasto del menu di avvio (spesso F12, F9, F11 o Esc) e scegli la chiavetta USB. Puoi provare tutto senza installare.",
   s3: "Installa accanto a Windows", s3n: "Premi Installa. Windows resta, quindi non si perde nulla. Dopo il primo accesso scegli: tenere Windows accanto, oppure copiare i tuoi file e dare il suo spazio a System for All.",
+  kb: "Tieni anche Windows: fai spazio sul disco", kbn: "Il programma di installazione divide il disco per te. Qualche minuto in Windows prima fa sì che possa farlo.",
+  kb1: "Prima: in Windows (5 minuti)", b1: "Salva i tuoi file importanti", b1n: "Copia foto e documenti su un disco USB o nel cloud. Non dovrebbe perdersi nulla, ma una copia è sempre saggia.",
+  b2: "Controlla lo spazio libero", b2n: "Apri Esplora file, poi Questo PC. Il disco C: deve avere almeno 40 GB liberi: 32 GB per System for All e un po' di spazio per Windows. Più spazio libero significa più posto per app e giochi.",
+  b3: "Disattiva l'avvio rapido", b3n: "Pannello di controllo, Opzioni risparmio energia, \"Specifica comportamento pulsanti di alimentazione\", \"Modifica le impostazioni attualmente non disponibili\", togli la spunta da \"Attiva avvio rapido\", Salva. Altrimenti Windows tiene il disco mezzo addormentato e non si può ridimensionare.",
+  b4: "Disattiva la crittografia del disco se è attiva", b4n: "Impostazioni, Privacy e sicurezza, Crittografia del dispositivo (o BitLocker nel Pannello di controllo): disattivala e aspetta che dica che ha finito. Un disco bloccato non si può dividere.",
+  b5: "Riavvia una volta, poi avvia dalla chiavetta", b5n: "Usa Riavvia, non Arresta. Poi avvia il PC dalla chiavetta di System for All.",
+  kb2: "Durante l'installazione: scegli la divisione", kb2n: "A \"Dove installare System for All?\" scegli Installa accanto a Windows. Trascina la linea tra le due parti per scegliere quanto spazio ha ciascuna:",
+  g1: "Lascia a Windows almeno 60 GB se lo usi ancora (di più se ha molti file).", g2: "Dai a System for All almeno 32 GB; 64 GB o più per i giochi Android.", g3: "Non sei sicuro? Metà e metà è una buona scelta.",
+  tipn: "Il programma dice che non riesce a fare spazio? Avvia Windows, apri il Prompt dei comandi come amministratore, scrivi chkdsk C: /f, rispondi S e riavvia: Windows controlla il disco. Poi riprova.",
+  kb3: "Dopo: a ogni avvio", kb3n: "Quando il PC si avvia, un breve menu ti fa scegliere System for All o Windows. Dopo il primo accesso, System for All offre anche di copiare i tuoi file di Windows, o di dare più avanti lo spazio di Windows a System for All se smetti di usarlo.",
   what: "Cosa ottieni", f1: "App Android", f1n: "Google Play e le tue app Android sul PC, condivise da tutta la famiglia.",
   f2: "Account per i bambini", f2n: "Un account per ogni bambino, tempo schermo che conta l'uso reale, un filtro web e un PIN genitori. Funziona anche senza internet.",
   f3: "Erika, un'IA privata", f3n: "Un cervello locale che resta sul computer, e Claude quando un genitore lo permette. Chiede sempre prima di fare qualcosa.",
