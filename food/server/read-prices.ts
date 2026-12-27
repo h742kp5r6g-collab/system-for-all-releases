@@ -1,6 +1,6 @@
 // System for All - Food prices: read a price photo or screenshot with a free AI (27 Dec 2026, Giulio:
 // "use an AI that is free"). The page sends one shrunk JPEG; we send back every product on it as JSON.
-// AI: Google Gemini's free tier (secret GEMINI_API_KEY, model GEMINI_MODEL, default gemini-flash-latest).
+// AI: Google Gemini's free tier (secret GEMINI_API_KEY, model GEMINI_MODEL, default gemini-3.5-flash like Erika, with her backups).
 // If a secret ANTHROPIC_API_KEY is set instead, Claude is used. Keys live only in this project's secrets.
 // Children's accounts never come here (the page uses the phone's own reader for them), and are refused.
 // At most DAILY_LIMIT photos a day for the whole world (public.ai_take), inside the free allowance.
@@ -40,17 +40,23 @@ Rules: one entry per product you can see with a readable price; skip cut-off pro
 Pasta shapes (rigatoni, fusilli, penne, riccioli...) are en:pastas; rice kinds (jasmin, basmati, carnaroli...) are en:rices; potatoes en:potatoes.`;
 
 async function askGemini(key: string, media: string, image: string): Promise<string> {
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json" },
-    }),
-  });
-  if (!r.ok) throw new Error("gemini " + r.status + " " + (await r.text()).slice(0, 200));
-  const out = await r.json();
-  return ((out.candidates || [])[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
+  // the same models as Erika (src/sfa_ai.py): the newest first, then the backups
+  const models = [Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+  let last = "";
+  for (const model of models) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json" },
+      }),
+    });
+    if ([404, 429, 500, 503].includes(r.status)) { last = `${model}: ${r.status}`; continue; }   // unknown or busy: the next model (like Erika)
+    if (!r.ok) throw new Error("gemini " + model + " " + r.status + " " + (await r.text()).slice(0, 200));
+    const out = await r.json();
+    return ((out.candidates || [])[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
+  }
+  throw new Error("gemini: no model answered (" + last.slice(0, 120) + ")");
 }
 
 async function askClaude(key: string, media: string, image: string): Promise<string> {
