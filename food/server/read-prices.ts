@@ -234,7 +234,7 @@ Deno.serve(async (req: Request) => {
   const image = String(body.image || "");
   const media = ["image/jpeg", "image/png", "image/webp"].includes(String(body.media_type)) ? String(body.media_type) : "image/jpeg";
   // the text of a page the person has open in their own browser (sent by the "read this page" bookmark): nothing to fetch
-  const pageTextIn = typeof body.page_text === "string" ? body.page_text.slice(0, 60_000) : "";
+  const pageTextIn = typeof body.page_text === "string" ? body.page_text.slice(0, 110_000) : "";
   if (pageTextIn && !link) return json({ error: "bad_link" }, 400);
   if (pageTextIn && !hasPrices(pageTextIn)) return json({ error: "no_prices" }, 422);
   if (!link && (!/^[A-Za-z0-9+/=]+$/.test(image) || image.length < 1000 || image.length > 2_800_000)) return json({ error: "bad image" }, 400);
@@ -249,12 +249,12 @@ Deno.serve(async (req: Request) => {
     if (!t.ok || (await t.json()) !== true) return json({ error: "limit" }, 429);
   } catch { return json({ error: "limit check failed" }, 503); }
 
-  let gParts: unknown[], cContent: unknown[], host: string | null = null;
+  let gParts: unknown[] = [], cContent: unknown[] = [], host: string | null = null, pageBody = "";
   if (link) {
     let page: { text: string; host: string };
     try { page = pageTextIn ? { text: pageTextIn, host: safeUrl(link).hostname.replace(/^www\./, "") } : await readPage(link); }
     catch (e) { const why = e instanceof PageError ? e.message : "unreachable"; console.log(`page ${why}: ${link.slice(0, 120)}`); return json({ error: why }, 422); }
-    host = page.host;
+    host = page.host; pageBody = page.text;
     console.log(`page ${host}: ${page.text.length} chars`);
     gParts = [{ text: PAGE_PROMPT + "\n\nWEB PAGE (" + host + "):\n" + page.text }];
     cContent = [{ type: "text", text: PAGE_PROMPT + "\n\nWEB PAGE (" + host + "):\n" + page.text }];
@@ -262,23 +262,57 @@ Deno.serve(async (req: Request) => {
     gParts = [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }];
     cContent = [{ type: "image", source: { type: "base64", media_type: media, data: image } }, { type: "text", text: PROMPT }];
   }
-  let text = "";
-  try { text = !gemini ? await askClaude(claude!, cContent) : await askGemini(gemini, gParts); }
-  catch (e) { console.log("ai error: " + String(e).slice(0, 300)); return json({ error: "ai", detail: String(e).slice(0, 300) }, 502); }
-  const m = text.match(/\{[\s\S]*\}/);
-  if (!m) return json({ error: "no json" }, 502);
-  try {
+  const num = (v: unknown) => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v;
+    return typeof n === "number" && isFinite(n) && n > 0 && n < 100000 ? Math.round(n * 100) / 100 : null; };
+  const parse = (text: string) => {
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error("no json");
     const data = JSON.parse(m[0]);
-    const num = (v: unknown) => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v;
-      return typeof n === "number" && isFinite(n) && n > 0 && n < 100000 ? Math.round(n * 100) / 100 : null; };
-    const products = (Array.isArray(data.products) ? data.products : []).slice(0, 60).map((p: Record<string, unknown>) => ({
+    const products = (Array.isArray(data.products) ? data.products : []).slice(0, 80).map((p: Record<string, unknown>) => ({
       name: String(p.name || "").slice(0, 120), size: p.size ? String(p.size).slice(0, 40) : null,
       qty: num(p.qty), qty_unit: p.qty_unit === "g" || p.qty_unit === "ml" ? p.qty_unit : null,
       price: num(p.price), unit_price: num(p.unit_price), per: ["kg", "l", "piece"].includes(String(p.per)) ? p.per : null,
       offer_text: p.offer_text ? String(p.offer_text).slice(0, 60) : null, offer_price: num(p.offer_price),
       offer_unit_price: num(p.offer_unit_price), item: ITEMS.includes(String(p.item)) ? p.item : null,
     })).filter((p: { name: string; price: number | null; offer_price: number | null }) => p.name && (p.price || p.offer_price));
-    return json({ shop: data.shop ? String(data.shop).slice(0, 120) : null, page: host, products, by: !gemini ? "claude" : "gemini" });
-  } catch { return json({ error: "bad json from ai" }, 502); }
+    return { shop: data.shop ? String(data.shop).slice(0, 120) : null, products };
+  };
+  const by = !gemini ? "claude" : "gemini";
+  const ask = (g: unknown[], c: unknown[]) => !gemini ? askClaude(claude!, c) : askGemini(gemini, g);
+
+  // a long page (a whole category, 400+ products): in parts of about 40 products, all asked at the same time
+  if (pageBody && pageBody.length > 12_000) {
+    const lines = pageBody.split("\n"), head = lines[0] + "\n", parts: string[] = []; let cur = "";
+    for (const line of lines) { cur += line + "\n"; if (cur.length >= 9_000 && /\d+[.,]\d{2}/.test(line)) { parts.push(cur); cur = ""; } }
+    if (cur.trim()) parts.push(cur);
+    const use = parts.slice(0, 12);
+    console.log(`page ${host}: ${use.length} parts`);
+    // four parts at a time: the free tier allows only a few questions a minute
+    const results: PromiseSettledResult<{ shop: string | null; products: unknown[] }>[] = new Array(use.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < use.length) {
+        const i = next++;
+        const t = PAGE_PROMPT + "\n\nWEB PAGE (" + host + "), PART " + (i + 1) + " OF " + use.length + ":\n" + (i ? head : "") + use[i];
+        try { results[i] = { status: "fulfilled", value: parse(await ask([{ text: t }], [{ type: "text", text: t }])) }; }
+        catch (e) { results[i] = { status: "rejected", reason: e }; }
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    const ok = results.filter((r) => r.status === "fulfilled") as PromiseFulfilledResult<{ shop: string | null; products: unknown[] }>[];
+    console.log(`page ${host}: ${ok.length} of ${use.length} parts answered, ${ok.reduce((n, r) => n + r.value.products.length, 0)} products`);
+    if (!ok.length) return json({ error: "ai", detail: String((results[0] as PromiseRejectedResult).reason).slice(0, 200) }, 502);
+    const seen = new Set<string>(), products: unknown[] = [];
+    for (const r of ok) for (const p of r.value.products as { name: string; price: number | null; offer_price: number | null }[]) {
+      const k = p.name.toLowerCase() + "|" + (p.offer_price || p.price); if (!seen.has(k)) { seen.add(k); products.push(p); }
+    }
+    return json({ shop: ok.map((r) => r.value.shop).find(Boolean) || null, page: host, products: products.slice(0, 600), parts: use.length, parts_ok: ok.length, by });
+  }
+
+  let text = "";
+  try { text = await ask(gParts, cContent); }
+  catch (e) { console.log("ai error: " + String(e).slice(0, 300)); return json({ error: "ai", detail: String(e).slice(0, 300) }, 502); }
+  try { const r = parse(text); return json({ shop: r.shop, page: host, products: r.products, by }); }
+  catch { return json({ error: "bad json from ai" }, 502); }
 });
 
