@@ -18,7 +18,8 @@ const ITEMS = ["en:milks", "en:breads", "en:eggs", "en:butters", "en:cheeses", "
   "en:hams", "en:sausages", "en:creams", "en:oat-flakes", "en:breakfast-cereals", "en:teas", "en:orange-juices", "en:waters",
   "en:sunflower-oils", "en:salts", "en:honeys", "en:jams", "en:chocolates", "en:biscuits", "en:canned-tunas", "en:salmons",
   "en:chickens", "en:lentils", "en:chickpeas", "en:tomato-sauces", "en:cucumbers", "en:lemons", "en:oranges", "en:grapes",
-  "en:strawberries", "en:garlic", "en:sweet-peppers"];
+  "en:strawberries", "en:garlic", "en:sweet-peppers",
+  "en:frozen-foods", "en:frozen-vegetables", "en:frozen-fruits", "en:fish-fingers", "en:frozen-pizzas", "en:ice-creams", "en:french-fries"];
 
 const PROMPT = `You read food prices from ONE photo or screenshot (a shelf label, a supermarket website, an app, a leaflet).
 Return ONLY JSON, no other text:
@@ -37,7 +38,8 @@ Return ONLY JSON, no other text:
 } ] }
 Rules: one entry per product you can see with a readable price; skip cut-off products. A crossed-out price is the normal price.
 "shop" = the shop or chain name if written (e.g. "ICA Kvantum Lerum", "Lidl"). Decimal commas become dots. Never guess a number you cannot read.
-Pasta shapes (rigatoni, fusilli, penne, riccioli...) are en:pastas; rice kinds (jasmin, basmati, carnaroli...) are en:rices; potatoes en:potatoes.`;
+Pasta shapes (rigatoni, fusilli, penne, riccioli...) are en:pastas; rice kinds (jasmin, basmati, carnaroli...) are en:rices; potatoes en:potatoes.
+Frozen products: vegetables en:frozen-vegetables, berries/fruit en:frozen-fruits, fish fingers en:fish-fingers, pizza en:frozen-pizzas, ice cream en:ice-creams, fries en:french-fries, any other frozen product en:frozen-foods.`;
 
 async function askGemini(key: string, parts: unknown[]): Promise<string> {
   // Erika's models (src/sfa_ai.py). Google's free tier sometimes hangs for a minute, so two models are asked AT ONCE

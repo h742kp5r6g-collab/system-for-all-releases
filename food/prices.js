@@ -9,7 +9,7 @@
   const RECEIPT_URL = "https://prices.openfoodfacts.org/proofs/add/receipt";
   const NEAREST_RINGS = [25, 50, 100, 200];   // only for the one "nearest price" line, never for the list
   const RECENT_DAYS = 180;
-  const BUTTONS = 18;     // the first 18 items get a quick button; the rest are found by typing
+  const BUTTONS = 19;     // the first 19 items get a quick button; the rest are found by typing
   const LOCAL_KM = 10;   // 27 Dec (Giulio): 5 km first, then "raise the limit to 10 km" (Lerum + Landvetter, never Landskrona)
   const RINGS = [LOCAL_KM];   // no widening: Landvetter, Lerum - never Landskrona
   const TOP = 3;
@@ -35,6 +35,8 @@
     ["en:tomatoes", "kg", {en: ["Tomatoes", "tomato"], sv: ["Tomater", "tomat"], it: ["Pomodori", "pomodoro"], de: ["Tomaten", "tomate"], fr: ["Tomates", "tomate"], es: ["Tomates", "tomate"], pt: ["Tomates", "tomate"], fi: ["Tomaatit", "tomaatti"], nb: ["Tomater", "tomat"], da: ["Tomater", "tomat"], pl: ["Pomidory", "pomidor"], zh: ["西红柿", "番茄"], ar: ["طماطم", "بندورة"]}],
     ["en:onions", "kg", {en: ["Onions", "onion"], sv: ["Lök", "gul lök"], it: ["Cipolle", "cipolla"], de: ["Zwiebeln", "zwiebel"], fr: ["Oignons", "oignon"], es: ["Cebollas", "cebolla"], pt: ["Cebolas", "cebola"], fi: ["Sipulit", "sipuli"], nb: ["Løk"], da: ["Løg"], pl: ["Cebula"], zh: ["洋葱"], ar: ["بصل"]}],
     ["en:carrots", "kg", {en: ["Carrots", "carrot"], sv: ["Morötter", "morot"], it: ["Carote", "carota"], de: ["Karotten", "möhren"], fr: ["Carottes", "carotte"], es: ["Zanahorias", "zanahoria"], pt: ["Cenouras", "cenoura"], fi: ["Porkkanat", "porkkana"], nb: ["Gulrøtter", "gulrot"], da: ["Gulerødder"], pl: ["Marchew"], zh: ["胡萝卜"], ar: ["جزر"]}],
+    // 27 Dec (Giulio: "add also frozen items"): a quick button for all frozen food
+    ["en:frozen-foods", "kg", {en: ["Frozen food", "frozen"], sv: ["Fryst", "frysta", "djupfryst", "frysvaror"], it: ["Surgelati", "surgelato", "surgelata"], de: ["Tiefkühlkost", "tiefgekühlt", "TK"], fr: ["Surgelés", "surgelé", "surgelée"], es: ["Congelados", "congelado", "congelada"], pt: ["Congelados", "congelado", "congelada"], fi: ["Pakasteet", "pakaste"], nb: ["Frysevarer", "frossen", "frosne"], da: ["Frostvarer", "frost", "frosne"], pl: ["Mrożonki", "mrożone", "mrożona"], zh: ["冷冻食品", "冷冻", "速冻"], ar: ["أطعمة مجمدة", "مجمد", "مجمدة"]}],
     // 27 Dec (Giulio: "even if I'm in Sweden and write in Italian it should understand"): more everyday items.
     ["en:hams", "kg", {en: ["Ham"], sv: ["Skinka"], it: ["Prosciutto"], de: ["Schinken"], fr: ["Jambon"], es: ["Jamón", "jamon"], pt: ["Fiambre", "presunto"], fi: ["Kinkku"], nb: ["Skinke"], da: ["Skinke"], pl: ["Szynka"], zh: ["火腿"], ar: ["لحم مقدد", "هام"]}],
     ["en:sausages", "kg", {en: ["Sausages", "sausage"], sv: ["Korv"], it: ["Salsicce", "salsiccia", "würstel"], de: ["Würstchen", "wurst"], fr: ["Saucisses", "saucisse"], es: ["Salchichas", "salchicha"], pt: ["Salsichas", "salsicha"], fi: ["Makkara"], nb: ["Pølser", "pølse"], da: ["Pølser", "pølse"], pl: ["Kiełbasa", "parówki"], zh: ["香肠"], ar: ["نقانق", "سجق"]}],
@@ -63,6 +65,13 @@
     ["en:strawberries", "kg", {en: ["Strawberries", "strawberry"], sv: ["Jordgubbar"], it: ["Fragole", "fragola"], de: ["Erdbeeren"], fr: ["Fraises", "fraise"], es: ["Fresas", "fresa"], pt: ["Morangos", "morango"], fi: ["Mansikat", "mansikka"], nb: ["Jordbær"], da: ["Jordbær"], pl: ["Truskawki"], zh: ["草莓"], ar: ["فراولة"]}],
     ["en:garlic", "kg", {en: ["Garlic"], sv: ["Vitlök"], it: ["Aglio"], de: ["Knoblauch"], fr: ["Ail"], es: ["Ajo"], pt: ["Alho"], fi: ["Valkosipuli"], nb: ["Hvitløk"], da: ["Hvidløg"], pl: ["Czosnek"], zh: ["大蒜", "蒜"], ar: ["ثوم"]}],
     ["en:sweet-peppers", "kg", {en: ["Peppers", "bell pepper"], sv: ["Paprika"], it: ["Peperoni", "peperone"], de: ["Paprika"], fr: ["Poivrons", "poivron"], es: ["Pimientos", "pimiento"], pt: ["Pimentos", "pimento", "pimentão"], fi: ["Paprika"], nb: ["Paprika"], da: ["Peberfrugt"], pl: ["Papryka"], zh: ["甜椒", "彩椒"], ar: ["فلفل حلو", "فلفل رومي"]}],
+    // frozen kinds (27 Dec)
+    ["en:frozen-vegetables", "kg", {en: ["Frozen vegetables"], sv: ["Frysta grönsaker", "djupfrysta grönsaker", "wokgrönsaker"], it: ["Verdure surgelate"], de: ["Tiefkühlgemüse", "TK-Gemüse"], fr: ["Légumes surgelés"], es: ["Verduras congeladas"], pt: ["Legumes congelados"], fi: ["Pakastevihannekset"], nb: ["Frosne grønnsaker"], da: ["Frosne grøntsager"], pl: ["Mrożone warzywa"], zh: ["冷冻蔬菜"], ar: ["خضروات مجمدة"]}],
+    ["en:frozen-fruits", "kg", {en: ["Frozen berries", "frozen fruit"], sv: ["Frysta bär", "frysta frukter"], it: ["Frutti di bosco surgelati", "frutta surgelata"], de: ["Tiefkühlbeeren", "TK-Beeren"], fr: ["Fruits rouges surgelés", "fruits surgelés"], es: ["Frutos rojos congelados", "fruta congelada"], pt: ["Frutos vermelhos congelados", "fruta congelada"], fi: ["Pakastemarjat"], nb: ["Frosne bær"], da: ["Frosne bær"], pl: ["Mrożone owoce"], zh: ["冷冻浆果", "冷冻水果"], ar: ["توت مجمد", "فواكه مجمدة"]}],
+    ["en:fish-fingers", "kg", {en: ["Fish fingers", "fish sticks"], sv: ["Fiskpinnar"], it: ["Bastoncini di pesce"], de: ["Fischstäbchen"], fr: ["Bâtonnets de poisson", "poisson pané"], es: ["Palitos de pescado", "varitas de merluza"], pt: ["Douradinhos"], fi: ["Kalapuikot"], nb: ["Fiskepinner"], da: ["Fiskepinde"], pl: ["Paluszki rybne"], zh: ["鱼条"], ar: ["أصابع السمك"]}],
+    ["en:frozen-pizzas", "piece", {en: ["Frozen pizza"], sv: ["Fryst pizza", "djupfryst pizza"], it: ["Pizza surgelata"], de: ["Tiefkühlpizza"], fr: ["Pizza surgelée"], es: ["Pizza congelada"], pt: ["Pizza congelada"], fi: ["Pakastepizza"], nb: ["Frossenpizza", "frossen pizza"], da: ["Frossen pizza"], pl: ["Mrożona pizza"], zh: ["冷冻披萨"], ar: ["بيتزا مجمدة"]}],
+    ["en:ice-creams", "l", {en: ["Ice cream"], sv: ["Glass"], it: ["Gelato", "gelati"], de: ["Speiseeis", "Eiscreme"], fr: ["Glace", "crème glacée"], es: ["Helado"], pt: ["Gelado", "sorvete"], fi: ["Jäätelö"], nb: ["Iskrem"], da: ["Flødeis", "is"], pl: ["Lody"], zh: ["冰淇淋"], ar: ["آيس كريم", "بوظة"]}],
+    ["en:french-fries", "kg", {en: ["Frozen fries", "french fries"], sv: ["Pommes frites", "pommes"], it: ["Patatine fritte surgelate", "patatine surgelate"], de: ["Pommes frites"], fr: ["Frites surgelées", "frites"], es: ["Patatas fritas congeladas"], pt: ["Batatas fritas congeladas"], fi: ["Ranskanperunat"], nb: ["Pommes frites"], da: ["Pommes frites"], pl: ["Frytki"], zh: ["冷冻薯条", "薯条"], ar: ["بطاطس مقلية مجمدة"]}],
   ];
 
   // Every country and territory (ISO 3166-1); the browser writes the names in the reader's language.
@@ -261,8 +270,10 @@
   }
   async function sharedNear(place, tag, codes, km, fetcher) {
     if (place.lat == null) return [];
-    const rows = await rpc("price_near", {p_lat: place.lat, p_lon: place.lon, p_km: km, p_item_tag: tag || null, p_codes: codes && codes.length ? codes : null}, fetcher);
-    return (rows || []).map(sharedToPrice);
+    // "Frozen food" shows every frozen kind (fish fingers, frozen pizza, ice cream...) too
+    const tags = tag === "en:frozen-foods" ? [tag, "en:frozen-vegetables", "en:frozen-fruits", "en:fish-fingers", "en:frozen-pizzas", "en:ice-creams", "en:french-fries"] : [tag || null];
+    const all = await Promise.all(tags.map(t => rpc("price_near", {p_lat: place.lat, p_lon: place.lon, p_km: km, p_item_tag: t, p_codes: codes && codes.length ? codes : null}, fetcher)));
+    return all.flatMap(rows => rows || []).map(sharedToPrice);
   }
   async function sharedByName(place, text, km, fetcher) {
     if (place.lat == null || plain(text).length < 3) return [];
