@@ -9,7 +9,7 @@
   const RECENT_DAYS = 180;
   const BUTTONS = 18;     // the first 18 items get a quick button; the rest are found by typing
   const LOCAL_KM = 10;   // 27 Dec (Giulio): "local should be max 10 km from my location"
-  const RINGS = [10, 25, 50, 100];   // ... "but should still show the top 3 lowest around": widen until 3 shops
+  const RINGS = [10, 25, 50, 100, 200, 400];   // then the whole country, until there are 3 shops   // ... "but should still show the top 3 lowest around": widen until 3 shops
   const TOP = 3;
 
   // Common items: Open Food Facts category, unit to compare in, words people type (13 languages).
@@ -191,8 +191,14 @@
         const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: ring};
         if (place.code) where.location__osm_address_country_code = place.code;
         const found = (await all(where)).filter(p => { const d = km(place, p.location); return d == null || d <= ring + 0.05; });
-        if (found.length) last = {prices: found, far: ring};
+        // keep the nearest ring that gave the most shops: if widening finds no new shop, the note stays "10 km"
+        if (found.length && (!last || shops(found) > shops(last.prices))) last = {prices: found, far: ring};
         if (shops(found) >= TOP) return last;
+      }
+      // 27 Dec (Giulio: "the lowest top 3"): still fewer than 3 shops -> the whole country fills up the 3
+      if (place.code) {
+        const found = await all({location__osm_address_country_code: place.code});
+        if (shops(found) > (last ? shops(last.prices) : 0)) return {prices: found, far: "country"};
       }
       return last || {prices: [], far: null};
     }
@@ -256,6 +262,24 @@
     return [...best.values()].sort((a, b) => group(a) - group(b) || a.currency.localeCompare(b.currency) || a.price - b.price);
   }
 
+  // At least TOP lines to show: one per shop (cheapest first), and if there are fewer shops than TOP,
+  // the next cheapest products of those shops fill up ("another pasta at the same Lidl").
+  function topRows(prices, place, wantUnit) {
+    const rows = cheapestPerShop(prices, place, wantUnit);
+    if (rows.length >= TOP) return rows;
+    const shown = new Set(rows.map(r => r.id + "|" + r.product + "|" + r.price));
+    const more = [];
+    for (const p of prices) {
+      const one = cheapestPerShop([p], place, wantUnit)[0];
+      if (!one) continue;
+      const k = one.id + "|" + one.product + "|" + one.price;
+      if (shown.has(k)) continue;
+      shown.add(k); more.push(one);
+    }
+    const order = (a, b) => ((a.per == null) - (b.per == null)) || ((wantUnit && a.per !== wantUnit) - (wantUnit && b.per !== wantUnit)) || a.price - b.price;
+    return rows.concat(more.sort(order).slice(0, TOP - rows.length));
+  }
+
   // Shopping list (27 Dec, Giulio: "suggest the best store by the best average price").
   // lists = [{word, unit, rows}] with rows from cheapestPerShop. For each item a shop's price is compared
   // with the cheapest shop for that item (1.00 = the cheapest, 1.10 = 10 % more). The best shop has the
@@ -287,6 +311,6 @@
   }
 
   const P = {API, GEO, ADD_URL, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
-    findCity, whereAmI, productCodes, search, bestShop, comparable, shopName, km, cheapestPerShop, money};
+    findCity, whereAmI, productCodes, search, bestShop, topRows, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);

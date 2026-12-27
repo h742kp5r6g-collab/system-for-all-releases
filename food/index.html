@@ -83,7 +83,7 @@ footer{display:flex;gap:10px;align-items:center;justify-content:space-between;ma
 <footer class="small muted"><span id="t_source"></span><a id="add" target="_blank" rel="noopener"><button type="button" id="t_add"></button></a></footer>
 <p class="small muted" id="t_phone"></p>
 </main>
-<script src="prices.js?v=5"></script>
+<script src="prices.js?v=7"></script>
 <script>
 const T = {
 en:{t_prices:"Prices",t_list:"Shopping list",l_add:"Add to your list (milk, pasta…)",l_btn:"Add",l_empty:"Your list is empty. Write what you need, or tap below.",l_best:"Find the best shop",l_checking:"Checking prices: {0} of {1}…",l_title:"Best shop for your list",l_has:"{0} of {1} items",l_avg:"on average {0}% above the cheapest",l_avg0:"the cheapest for these items",l_others:"Other shops",l_peritem:"Cheapest shop for each item",l_missing:"No prices yet near you: {0}",l_clear:"Clear list",l_none:"No shop near you has prices for these items yet.",l_how:"Chosen by: most items from your list first, then the prices closest to the cheapest.",l_remove:"Remove",widened:"Fewer than 3 shops within 10 km, so this shows within {0} km.",none_near:"No prices for this within {0} km of you yet.",wide:"Show all of {0}",title:"Food prices",tag:"The cheapest food near you, in any country. Free, no sign-up.",country:"Your country",filter:"Search countries…",city:"City or town (optional, for shops near you)",here:"Use my location",save:"Show prices",change:"Change",q:"What are you looking for? (milk, bread, coffee…)",go:"Search",looking:"Looking…",near:"Cheapest first, within {0} km",country_wide:"Cheapest first in {0}",nothing:"No prices for this in {0} yet.",first:"Be the first: add a price you see in the shop.",none:"No prices in {0} yet. Help start it: add the prices you see in your shop.",count:"{0} prices in {1} so far.",offline:"No internet right now. Try again in a moment.",city_nf:"That city was not found, so the whole country is shown.",pick:"Choose your country first.",per_kg:"/ kg",per_l:"/ litre",per_piece:"each",paid:"paid {0}",offer:"offer",seen:"seen {0}",source:"Prices from Open Prices, added by people like you. Prices change, so check in the shop.",add:"Add a price",start:"Type what you need, or pick one:",phone:"On a phone: open this page and choose “Add to Home Screen” to keep it like an app."},
@@ -197,7 +197,7 @@ async function find(word, wide) {
   let r;
   try { r = await F.search(place, word, undefined, undefined, wide, lang); } catch (e) { if (me === busy) $("status").textContent = W.offline; return; }
   if (me !== busy) return;
-  const rows = F.cheapestPerShop(r.prices, place, item ? item[1] : null);
+  const rows = F.topRows(r.prices, place, item ? item[1] : null);
   if (!rows.length) {
     $("status").textContent = "";
     const box = el("div", "card empty");
