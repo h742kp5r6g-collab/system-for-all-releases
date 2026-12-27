@@ -246,7 +246,7 @@
       if (value == null) continue;
       const loc = p.location || {}, prod = p.product || {};
       const key = [loc.id || p.location_id, p.currency, per].join("|");
-      const row = {shop: shopName(loc), city: loc.osm_address_city || "", km: km(place, loc), price: value,
+      const row = {id: loc.id || p.location_id, shop: shopName(loc), city: loc.osm_address_city || "", km: km(place, loc), price: value,
         currency: p.currency || "", per: per, paid: parseFloat(p.price), product: prod.product_name || p.product_name || "",
         size: prod.quantity || "", date: p.date || "", offer: !!p.price_is_discounted};
       const old = best.get(key);
@@ -256,12 +256,37 @@
     return [...best.values()].sort((a, b) => group(a) - group(b) || a.currency.localeCompare(b.currency) || a.price - b.price);
   }
 
+  // Shopping list (27 Dec, Giulio: "suggest the best store by the best average price").
+  // lists = [{word, unit, rows}] with rows from cheapestPerShop. For each item a shop's price is compared
+  // with the cheapest shop for that item (1.00 = the cheapest, 1.10 = 10 % more). The best shop has the
+  // most items of the list; between equals, the lowest average. Only prices in the same unit and money count.
+  function bestShop(lists) {
+    const shops = new Map(), cheapest = [], missing = [];
+    for (const l of lists) {
+      const rows = l.rows.filter(r => r.per != null && (!l.unit || r.per === l.unit));
+      if (!rows.length) { missing.push(l.word); continue; }
+      const cur = rows[0].currency, same = rows.filter(r => r.currency === cur);
+      const low = Math.min(...same.map(r => r.price));
+      cheapest.push({word: l.word, row: same.find(r => r.price === low)});
+      for (const r of same) {
+        const k = r.id + "|" + r.shop;
+        if (!shops.has(k)) shops.set(k, {shop: r.shop, city: r.city, km: r.km, items: [], ratios: []});
+        const s = shops.get(k);
+        s.items.push(l.word); s.ratios.push(low > 0 ? r.price / low : 1);
+      }
+    }
+    const ranked = [...shops.values()].map(s => Object.assign(s, {
+      count: s.items.length, above: Math.round((s.ratios.reduce((a, b) => a + b, 0) / s.ratios.length - 1) * 100)}))
+      .sort((a, b) => b.count - a.count || a.above - b.above || (a.km || 0) - (b.km || 0));
+    return {ranked, cheapest, missing, asked: lists.length};
+  }
+
   function money(v, cur) {
     const t = v >= 100 ? Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") : v.toFixed(2);
     return (t + " " + (cur || "")).trim();
   }
 
   const P = {API, GEO, ADD_URL, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
-    findCity, whereAmI, productCodes, search, comparable, shopName, km, cheapestPerShop, money};
+    findCity, whereAmI, productCodes, search, bestShop, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
