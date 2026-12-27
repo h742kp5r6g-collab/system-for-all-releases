@@ -170,14 +170,15 @@
   async function search(place, word, fetcher, today, wide, readerLang) {
     const item = findItem(word, [readerLang, COUNTRY_LANG[place.code]].filter(Boolean));
     let whats;
-    let nameWords = null;
+    let nameWords = null, codesFor = null;
     if (item) {
       whats = [{category_tag: item[0]}, {product__categories_tags__contains: item[0]}];
       nameWords = (item[2][COUNTRY_LANG[place.code] || "en"] || item[2].en).slice(0, 2);   // "prosciutto" in Sweden -> "Skinka"
     } else {
       const codes = await productCodes(word, fetcher);
-      if (!codes.length) return {prices: [], far: null};
-      whats = [{product_code__in: codes.join(",")}];
+      codesFor = codes;
+      if (!codes.length && (place.lat == null || wide)) return {prices: [], far: null};
+      whats = codes.length ? [{product_code__in: codes.join(",")}] : [];
     }
     async function all(where) {
       let found = [];
@@ -205,7 +206,11 @@
       const limit = place._ring || LOCAL_KM;
       const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: limit};
       if (place.code) where.location__osm_address_country_code = place.code;
-      const found = (await allWithNames(where)).filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; });
+      let found = (await allWithNames(where)).filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; });
+      try {   // + what families scanned with the app
+        const shared = await sharedNear(place, item ? item[0] : null, item ? null : codesFor, limit, fetcher);
+        found = found.concat(shared.filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; }));
+      } catch (e) {}
       return {prices: found, far: found.length ? limit : null};
     }
     if (place.code) {
@@ -215,6 +220,113 @@
     }
     return {prices: [], far: null};
   }
+
+  // ---- prices scanned by families (27 Dec, Giulio: "scan with the phone, write the price automatically,
+  // share among the platform"). Kept in our FoodPrices database: shop, product, price, date - no names.
+  const DB = "https://aqdqrxizybdxldihxfce.supabase.co/rest/v1/rpc/";
+  const DB_KEY = "sb_publishable_1hFnsREcc02JodXSteEhhg_axrppmYw";   // the public browser key; the database allows only its functions
+  async function rpc(name, args, fetcher) {
+    const r = await (fetcher || fetch)(DB + name, {method: "POST", headers: {apikey: DB_KEY, "Content-Type": "application/json"}, body: JSON.stringify(args || {})});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const t = await (r.text ? r.text() : JSON.stringify(await r.json()));
+    return t ? JSON.parse(t) : null;
+  }
+  // Our scanned prices, shaped like Open Prices' so the same ranking works.
+  function sharedToPrice(s) {
+    const loc = {id: "s-" + (s.shop_osm || s.shop), osm_name: s.shop, osm_lat: s.lat, osm_lon: s.lon};
+    const date = String(s.created || "").slice(0, 10);
+    if (s.qty && s.qty_unit) return {id: s.id, type: "PRODUCT", price: String(s.price), currency: s.currency, date, price_is_discounted: s.offer,
+      product: {product_name: s.name || "", product_quantity: +s.qty, product_quantity_unit: s.qty_unit, quantity: s.size || ""}, location: loc, shared: true};
+    if (s.unit_price && s.per) return {id: s.id, type: "CATEGORY", price: String(s.unit_price), price_per: {kg: "KILOGRAM", l: "LITER", piece: "UNIT"}[s.per],
+      currency: s.currency, date, price_is_discounted: s.offer, product_name: s.name || "", location: loc, shared: true};
+    return {id: s.id, type: "PRODUCT", price: String(s.price), currency: s.currency, date, product: {product_name: s.name || ""}, location: loc, shared: true};
+  }
+  async function sharedNear(place, tag, codes, km, fetcher) {
+    if (place.lat == null) return [];
+    const rows = await rpc("price_near", {p_lat: place.lat, p_lon: place.lon, p_km: km, p_item_tag: tag || null, p_codes: codes && codes.length ? codes : null}, fetcher);
+    return (rows || []).map(sharedToPrice);
+  }
+  async function sharedAdd(p, fetcher) {
+    return rpc("price_add", {p_item_tag: p.tag || null, p_code: p.code || null, p_name: p.name || null, p_size: p.size || null,
+      p_price: p.price, p_qty: p.qty || null, p_qty_unit: p.qtyUnit || null, p_unit_price: p.unitPrice || null, p_per: p.per || null,
+      p_currency: p.currency, p_shop: p.shop, p_shop_osm: p.shopOsm || null, p_lat: p.lat, p_lon: p.lon, p_country: p.country || null,
+      p_offer: !!p.offer}, fetcher);
+  }
+
+  // What a shelf label says, from the text the phone read off the photo:
+  // {price, unitPrice, per}. "Jmf-pris 11,95 kr/l", "19:35", "19.35", "2 för 30", "kr/kg", "/st".
+  function parseTag(text) {
+    const t = String(text || "").replace(/\r/g, "").replace(/[Oo](?=\d)|(?<=\d)[Oo]/g, "0");
+    const num = s => parseFloat(s.replace(/\s/g, "").replace(":-", "").replace(":", ".").replace(",", "."));
+    let unitPrice = null, per = null;
+    const cmp = t.match(/(?:jmf|jfr|compare|vergleich|prix au|al kg|al l|per kg|per l|kg-pris|literpris)[^\d]{0,20}(\d{1,5}[.,:]\d{2})\s*(?:kr|€|eur|sek|:-)?\s*\/?\s*(kg|l|liter|litre|st|styck|pcs|pc|kpl)?/i)
+      || t.match(/(\d{1,5}[.,]\d{2})\s*(?:kr|€|eur|sek|\$|£)?\s*\/\s*(kg|l|liter|litre|st|styck|pcs|pc|kpl)\b/i);
+    if (cmp) {
+      unitPrice = num(cmp[1]);
+      const u = (cmp[2] || "").toLowerCase();
+      per = /^(l|liter|litre)$/.test(u) ? "l" : u === "kg" ? "kg" : u ? "piece" : null;
+    }
+    // the shelf price: numbers like 19,35 / 19.35 / 19:35 / 19:- that are not the compare price
+    const all = [...t.matchAll(/(?<![\d.,])(\d{1,4})\s?([.,:])\s?(\d{2}|-)(?![\d])/g)].map(m => num(m[1] + "." + (m[3] === "-" ? "00" : m[3])));
+    const multi = t.match(/(\d)\s*(?:för|for|per|x)\s*(\d{1,4}(?:[.,:]\d{2})?)/i);   // "2 för 30" -> 15 each
+    let price = null;
+    if (multi) price = Math.round(num(multi[2]) / +multi[1] * 100) / 100;
+    if (price == null) price = all.find(v => v > 0 && v !== unitPrice) ?? null;
+    if (price == null && unitPrice) price = unitPrice;
+    return {text: t, price, unitPrice, per, offer: !!multi || /erbjudande|kampanj|offer|sale|tilbud|tarjous|offerta|promo|angebot/i.test(t)};
+  }
+
+  // Guess the item from what the label says, also inside long words ("Mellanmjölk" -> milk).
+  function guessItem(text, langs) {
+    const t = plain(text);
+    let best = null, len = 3;
+    const order = (langs || []).concat(Object.keys(ITEMS[0][2]));
+    for (const l of order) for (const item of ITEMS) for (const w of (item[2][l] || [])) {
+      const p = plain(w);
+      if (p.length > len && t.indexOf(p) >= 0) { best = item; len = p.length; }
+    }
+    return best;
+  }
+
+  // A barcode -> the product's name, size and our item, from Open Food Facts (free, worldwide).
+  async function productInfo(code, fetcher) {
+    const d = await getJson("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) +
+      ".json?fields=product_name,brands,quantity,product_quantity,product_quantity_unit,categories_tags", fetcher);
+    if (!d || d.status !== 1 || !d.product) return null;
+    const p = d.product, tags = p.categories_tags || [];
+    const item = ITEMS.find(i => tags.indexOf(i[0]) >= 0) || null;
+    let unit = (p.product_quantity_unit || "").toLowerCase();
+    if (!unit && p.product_quantity) unit = /ml|cl|\bl\b|liter/i.test(p.quantity || "") ? "ml" : "g";
+    return {code, name: [p.brands && p.brands.split(",")[0], p.product_name].filter(Boolean).join(" "), size: p.quantity || "",
+      qty: +p.product_quantity || null, qtyUnit: unit === "ml" || unit === "g" ? unit : null, tag: item ? item[0] : null};
+  }
+
+  // The shops right where you stand (OpenStreetMap: supermarkets, convenience and food shops), nearest first.
+  async function shopsHere(lat, lon, fetcher) {
+    const q = `[out:json][timeout:15];(node(around:400,${lat},${lon})[shop~"^(supermarket|convenience|grocery|greengrocer|butcher|bakery|deli|general|wholesale)$"];` +
+      `way(around:400,${lat},${lon})[shop~"^(supermarket|convenience|grocery|greengrocer|butcher|bakery|deli|general|wholesale)$"];);out center 20;`;
+    const r = await (fetcher || fetch)("https://overpass-api.de/api/interpreter", {method: "POST", body: "data=" + encodeURIComponent(q),
+      headers: {"Content-Type": "application/x-www-form-urlencoded"}});
+    const d = await r.json();
+    return (d.elements || []).map(e => {
+      const la = e.lat != null ? e.lat : (e.center || {}).lat, lo = e.lon != null ? e.lon : (e.center || {}).lon, t = e.tags || {};
+      return {osm: e.type + "/" + e.id, name: [t.brand && (t.name || "").indexOf(t.brand) < 0 ? t.brand : "", t.name || t.brand || ""].filter(Boolean).join(" ") || "?",
+        lat: la, lon: lo, km: km({lat, lon}, {osm_lat: la, osm_lon: lo})};
+    }).filter(s => s.lat != null).sort((a, b) => a.km - b.km);
+  }
+
+  // How much a price is per kg / litre / piece, for a product of qty grams or millilitres.
+  function perUnit(price, qty, qtyUnit) {
+    if (!price || !qty || !qtyUnit) return null;
+    return {unitPrice: Math.round(price / (qty / 1000) * 100) / 100, per: qtyUnit === "ml" ? "l" : "kg"};
+  }
+
+  const CURRENCY = {SE: "SEK", NO: "NOK", DK: "DKK", PL: "PLN", GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF",
+    CN: "CNY", JP: "JPY", IN: "INR", BR: "BRL", MX: "MXN", SA: "SAR", AE: "AED", EG: "EGP", MA: "MAD", ZA: "ZAR", NG: "NGN",
+    KE: "KES", TR: "TRY", IL: "ILS", CZ: "CZK", HU: "HUF", RO: "RON", BG: "BGN", IS: "ISK", KR: "KRW", ID: "IDR", TH: "THB",
+    VN: "VND", PH: "PHP", MY: "MYR", SG: "SGD", HK: "HKD", TW: "TWD", AR: "ARS", CL: "CLP", CO: "COP", PE: "PEN", RU: "RUB", UA: "UAH", PK: "PKR", BD: "BDT"};
+  const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK MC SM VA AD ME XK".split(" ");
+  function currencyOf(code) { return CURRENCY[code] || (EURO.indexOf(code) >= 0 ? "EUR" : "USD"); }
 
   // ---- chain prices (27 Dec): chains whose own website prices are read once a night (tools/collect_*.py)
   // into data/<country>-<chain>.json, for chains with the same price in every shop. The shops themselves
@@ -387,7 +499,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, CHAINS, chainRows, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, parseTag, guessItem, productInfo, shopsHere, perUnit, currencyOf, sharedAdd, sharedNear, sharedToPrice, CHAINS, chainRows, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, bestShop, topRows, wholeWord, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
