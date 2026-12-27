@@ -723,6 +723,7 @@
   }
 
   function money(v, cur) {
+    if (typeof v !== "number" || !isFinite(v)) return "";      // an offer without a price of its own ("2 för 50")
     const t = v >= 100 ? Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") : v.toFixed(2);
     return (t + " " + (cur || "")).trim();
   }
