@@ -74,6 +74,16 @@
     "SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG US " +
     "UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW").split(" ");
 
+  // Kinds that are called by their own name on labels ("Rigatoni", "Basmati"): extra words, any language.
+  const KINDS = {"en:pastas": ["spaghetti", "penne", "fusilli", "rigatoni", "farfalle", "linguine", "tagliatelle", "fettuccine", "riccioli",
+      "mafalda", "maccheroni", "macaroni", "orecchiette", "conchiglie", "lasagne", "tortiglioni", "paccheri", "bucatini", "gnocchi", "makaroner", "spagetti"],
+    "en:rices": ["basmati", "jasmin", "jasmine", "jasminris", "basmatiris", "carnaroli", "arborio", "risotto", "fullkornsris", "långkornigt"],
+    "en:coffees": ["bryggkaffe", "espresso", "mellanrost", "mörkrost", "kaffebönor", "pulverkaffe"],
+    "en:breads": ["limpa", "baguette", "rågbröd", "formfranska", "knäckebröd", "toast", "ciabatta"],
+    "en:cheeses": ["parmigiano", "mozzarella", "cheddar", "grana padano", "pecorino", "herrgård", "präst", "gouda"],
+    "en:yogurts": ["filmjölk", "kvarg", "skyr"], "en:butters": ["bregott"], "en:creams": ["vispgrädde", "matlagningsgrädde", "creme fraiche"]};
+  for (const item of ITEMS) if (KINDS[item[0]]) item[2].en = item[2].en.concat(KINDS[item[0]]);
+
   function norm(t) { return String(t || "").toLowerCase().replace(/’/g, "'").split(/\s+/).filter(Boolean).join(" "); }
   // for matching only: "caffè" = "caffe", "mjölk" = "mjolk", "Œufs" = "oeufs"
   function plain(t) { return norm(t).replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/ø/g, "o").replace(/ß/g, "ss").replace(/ł/g, "l")
@@ -238,10 +248,11 @@
   function sharedToPrice(s) {
     const loc = {id: "s-" + (s.shop_osm || s.shop), osm_name: s.shop, osm_lat: s.lat, osm_lon: s.lon};
     const date = String(s.created || "").slice(0, 10);
+    const extra = {offer_text: s.offer_text || null, price_without_discount: s.regular_price != null ? String(s.regular_price) : null};
     if (s.qty && s.qty_unit) return {id: s.id, type: "PRODUCT", price: String(s.price), currency: s.currency, date, price_is_discounted: s.offer,
-      product: {product_name: s.name || "", product_quantity: +s.qty, product_quantity_unit: s.qty_unit, quantity: s.size || ""}, location: loc, shared: true};
+      product: {product_name: s.name || "", product_quantity: +s.qty, product_quantity_unit: s.qty_unit, quantity: s.size || ""}, location: loc, shared: true, ...extra};
     if (s.unit_price && s.per) return {id: s.id, type: "CATEGORY", price: String(s.unit_price), price_per: {kg: "KILOGRAM", l: "LITER", piece: "UNIT"}[s.per],
-      currency: s.currency, date, price_is_discounted: s.offer, product_name: s.name || "", location: loc, shared: true};
+      currency: s.currency, date, price_is_discounted: s.offer, product_name: s.name || "", location: loc, shared: true, ...extra};
     return {id: s.id, type: "PRODUCT", price: String(s.price), currency: s.currency, date, product: {product_name: s.name || ""}, location: loc, shared: true};
   }
   async function sharedNear(place, tag, codes, km, fetcher) {
@@ -253,30 +264,135 @@
     return rpc("price_add", {p_item_tag: p.tag || null, p_code: p.code || null, p_name: p.name || null, p_size: p.size || null,
       p_price: p.price, p_qty: p.qty || null, p_qty_unit: p.qtyUnit || null, p_unit_price: p.unitPrice || null, p_per: p.per || null,
       p_currency: p.currency, p_shop: p.shop, p_shop_osm: p.shopOsm || null, p_lat: p.lat, p_lon: p.lon, p_country: p.country || null,
-      p_offer: !!p.offer}, fetcher);
+      p_offer: !!p.offer, p_regular_price: p.regularPrice || null, p_offer_text: p.offerText || null}, fetcher);
   }
 
-  // What a shelf label says, from the text the phone read off the photo:
-  // {price, unitPrice, per}. "Jmf-pris 11,95 kr/l", "19:35", "19.35", "2 för 30", "kr/kg", "/st".
+  // What a shelf label or a shop's web page says, from the text the phone read off the photo, line by line:
+  // {name, size, qty, qtyUnit, price, unitPrice, per, offerPrice, offerUnitPrice, offerText, offer}
+  //   "Rigatoni No.50 500g Rummo" -> name + 500 g     "26,50 kr" -> the normal price
+  //   "0.5kg (53,00 kr/kg)"       -> normal per kg   "2 för 48 kr" -> offer, 24 each
+  //   "Erbj jfr pris 48:00/kg"    -> offer per kg    "Jmf-pris 12,90 kr/l" -> per litre
   function parseTag(text) {
-    const t = String(text || "").replace(/\r/g, "").replace(/[Oo](?=\d)|(?<=\d)[Oo]/g, "0");
-    const num = s => parseFloat(s.replace(/\s/g, "").replace(":-", "").replace(":", ".").replace(",", "."));
-    let unitPrice = null, per = null;
-    const cmp = t.match(/(?:jmf|jfr|compare|vergleich|prix au|al kg|al l|per kg|per l|kg-pris|literpris)[^\d]{0,20}(\d{1,5}[.,:]\d{2})\s*(?:kr|€|eur|sek|:-)?\s*\/?\s*(kg|l|liter|litre|st|styck|pcs|pc|kpl)?/i)
-      || t.match(/(\d{1,5}[.,]\d{2})\s*(?:kr|€|eur|sek|\$|£)?\s*\/\s*(kg|l|liter|litre|st|styck|pcs|pc|kpl)\b/i);
-    if (cmp) {
-      unitPrice = num(cmp[1]);
-      const u = (cmp[2] || "").toLowerCase();
-      per = /^(l|liter|litre)$/.test(u) ? "l" : u === "kg" ? "kg" : u ? "piece" : null;
+    const t = String(text || "").replace(/\r/g, "").replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, "0");
+    const raw = t.split("\n").map(x => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+    const lines = [];
+    for (let i = 0; i < raw.length; i++) {
+      const a = raw[i], b = raw[i + 1] || "";
+      const lettersA = (a.match(/\p{L}/gu) || []).length;
+      const UI = /^(lägg till|köp|sponsrad|add|buy|aggiungi|in den warenkorb|ajouter|añadir|favoriter|ta bort|visa)/i;
+      const SIZE1 = /\d+(?:[.,]\d+)?\s?(kg|g|gr|ml|cl|dl|l)\b/i;
+      if (b && lettersA >= 5 && !/\d[.,:]\d{2}|\d{2,}/.test(a) && /^\d+(?:[.,]\d+)?\s?(kg|g|gr|ml|cl|dl|l)\b/i.test(b) && !/\d[.,:]\d{2}/.test(b)) {
+        lines.push(a + " " + b); i++;                                           // "Mezzi Rigatoni Al Bronzo" + "500g Barilla"
+      } else if (b && SIZE1.test(a) && lettersA >= 4 && !/\d[.,:]\d{2}|kr|€/i.test(a) && /^[\p{L}' &.-]{2,30}$/u.test(b) && b.split(" ").length <= 3 && !UI.test(b)) {
+        lines.push(a + " " + b); i++;                                           // "Rigatoni No.50 500g" + "Rummo"
+      } else lines.push(a);
     }
-    // the shelf price: numbers like 19,35 / 19.35 / 19:35 / 19:- that are not the compare price
-    const all = [...t.matchAll(/(?<![\d.,])(\d{1,4})\s?([.,:])\s?(\d{2}|-)(?![\d])/g)].map(m => num(m[1] + "." + (m[3] === "-" ? "00" : m[3])));
-    const multi = t.match(/(\d)\s*(?:för|for|per|x)\s*(\d{1,4}(?:[.,:]\d{2})?)/i);   // "2 för 30" -> 15 each
-    let price = null;
-    if (multi) price = Math.round(num(multi[2]) / +multi[1] * 100) / 100;
-    if (price == null) price = all.find(v => v > 0 && v !== unitPrice) ?? null;
-    if (price == null && unitPrice) price = unitPrice;
-    return {text: t, price, unitPrice, per, offer: !!multi || /erbjudande|kampanj|offer|sale|tilbud|tarjous|offerta|promo|angebot/i.test(t)};
+    const num = s => parseFloat(String(s).replace(/\s/g, "").replace(":-", "").replace(":", ".").replace(",", "."));
+    const PRICE = /(?<![\d.,])(\d{1,4})\s?([.,:])\s?(\d{2}|-)(?![\d])/g;
+    const UNIT = /\/\s*(kg|l|liter|litre|lit|st|styck|pcs|pc|kpl)\b/i;
+    const CMP = /\b(jmf|jfr|jämf|compare|vergleich|grundpreis|al kg|al l|per kg|per l|kg-pris|literpris|prix au)/i;
+    const OFFERWORD = /\b(erbj|erbjudande|kampanj|extrapris|offer|sale|tilbud|tarjous|offerta|promo|angebot|aktion|rea)\b/i;
+    const SIZE = /(\d+(?:[.,]\d+)?)\s?(kg|g|gr|ml|cl|dl|l|liter|litre)\b/i;
+    const r = {name: null, size: null, qty: null, qtyUnit: null, price: null, unitPrice: null, per: null,
+      offerPrice: null, offerUnitPrice: null, offerText: null, offer: false, text: t};
+    const perOf = u => /^(l|liter|litre|lit)$/i.test(u) ? "l" : /^kg$/i.test(u) ? "kg" : "piece";
+    let offerCtx = false;
+    for (const line of lines) {
+      const prices = [...line.matchAll(PRICE)].map(m => num(m[1] + "." + (m[3] === "-" ? "00" : m[3])));
+      const multi = line.match(/(\d)\s*(?:st\s*)?(?:för|for|x|per|pour|per\s*la)\s*(\d{1,4}(?:[.,:]\d{2})?)\s*(kr|€|eur|:-|sek|\$|£)?/i);
+      if (multi && +multi[1] > 1 && +multi[1] < 10) {                    // "2 för 48 kr"
+        r.offerPrice = Math.round(num(multi[2]) / +multi[1] * 100) / 100;
+        r.offerText = multi[0].trim().replace(/\s+/g, " ").slice(0, 60);
+        if (!/kr|€|:-|\$|£/i.test(r.offerText)) r.offerText += "";
+        offerCtx = true; continue;
+      }
+      if (/\b(ord\.?\s*pris|ordinarie|normalpris|ord\.?\s*:|normal price|prezzo normale|normalpreis)\b/i.test(line) && prices.length && !/jmf|jfr/i.test(line)) {
+        r.price = prices[0]; offerCtx = false; continue;                    // "Ord.pris 17,50 kr/st"
+      }
+      const unitM = line.match(UNIT);
+      if ((CMP.test(line) || unitM) && prices.length) {                   // a price per kg / litre / piece
+        const per = unitM ? perOf(unitM[1]) : null;
+        if (!/\bord\b/i.test(line) && (OFFERWORD.test(line) || (offerCtx && !/\(/.test(line)))) { r.offerUnitPrice = prices[0]; r.offerPer = per; }
+        else if (r.unitPrice == null) { r.unitPrice = prices[0]; r.per = per; }
+        // a size can sit on the same line: "0.5kg (53,00 kr/kg)"
+        const sz = line.replace(/\(.*$/, "").match(SIZE);
+        if (sz && r.qty == null) setSize(sz);
+        offerCtx = false; continue;
+      }
+      if (OFFERWORD.test(line) && prices.length) {                         // "Extrapris 20,00 kr"
+        r.offerPrice = prices[0]; r.offerText = line.slice(0, 60); offerCtx = true; continue;
+      }
+      // the product line: letters + a size, no price ("Rigatoni No.50 500g Rummo", "Mellanmjölk 1,5% 1,5l Falköpings Mejeri")
+      const sz = line.match(SIZE), letters = (line.match(/\p{L}/gu) || []).length;
+      if (!r.name && sz && letters >= 5 && !/\bkr\b|€|\$|£/i.test(line) && !prices.length) {
+        r.name = line.slice(0, 120); setSize(sz); continue;
+      }
+      if (prices.length && r.price == null && !/%/.test(line.replace(/\d+[,.]\d%/, ""))) r.price = prices[0];
+      offerCtx = false;
+    }
+    function setSize(m) {
+      let q = num(m[1]); const u = m[2].toLowerCase();
+      if (u === "kg") { q *= 1000; r.qtyUnit = "g"; } else if (u === "g" || u === "gr") r.qtyUnit = "g";
+      else if (u === "cl") { q *= 10; r.qtyUnit = "ml"; } else if (u === "dl") { q *= 100; r.qtyUnit = "ml"; }
+      else if (u === "ml") r.qtyUnit = "ml"; else { q *= 1000; r.qtyUnit = "ml"; }
+      r.qty = Math.round(q); r.size = m[0].replace(/\s+/g, "");
+    }
+    if (!r.per && r.offerPer) r.per = r.offerPer;
+    if (r.price == null && r.unitPrice != null && r.offerPrice == null) r.price = r.unitPrice;
+    r.offer = r.offerPrice != null || OFFERWORD.test(t);
+    return r;
+  }
+
+  // A page with many products (a shop's category page): Tesseract's lines with their boxes -> one text per
+  // product card. Lines are put in columns by where they stand, each column read top to bottom, and a new
+  // card starts at each product-name line. Cards without a name or a price are left out.
+  // lines: [{text, bbox: {x0, y0, x1, y1}}]
+  function cardsFromLines(lines) {
+    const SIZE = /(\d+(?:[.,]\d+)?)\s?(kg|g|gr|ml|cl|dl|l|liter)\b/i;
+    const L = (lines || []).map(l => ({text: String(l.text || "").trim(), x0: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1}))
+      .filter(l => l.text && l.x1 > l.x0);
+    if (!L.length) return [];
+    const widths = L.map(l => l.x1 - l.x0).sort((a, b) => a - b);
+    const typical = widths[Math.floor(widths.length / 2)] || 1;
+    // columns: a line joins the column it overlaps most (wide lines, like page headers, are left out)
+    const cols = [];
+    for (const l of L.filter(l => l.x1 - l.x0 <= typical * 1.8).sort((a, b) => a.x0 - b.x0)) {
+      let best = null, ov = 0;
+      for (const c of cols) {
+        const o = Math.min(c.x1, l.x1) - Math.max(c.x0, l.x0);
+        if (o > ov) { ov = o; best = c; }
+      }
+      if (best && ov >= 0.4 * Math.min(l.x1 - l.x0, best.x1 - best.x0)) { best.lines.push(l); best.x0 = Math.min(best.x0, l.x0); best.x1 = Math.max(best.x1, l.x1); }
+      else cols.push({x0: l.x0, x1: l.x1, lines: [l]});
+    }
+    const cards = [];
+    for (const c of cols.sort((a, b) => a.x0 - b.x0)) {
+      let cur = [];
+      const flush = () => { if (cur.length) cards.push(cur.map(l => l.text).join("\n")); cur = []; };
+      const sorted = c.lines.sort((a, b) => a.y0 - b.y0);
+      for (let i = 0; i < sorted.length; i++) {
+        const l = sorted[i], letters = (l.text.match(/\p{L}/gu) || []).length;
+        const nameLike = letters >= 5 && !/\d[.,:]\d{2}/.test(l.text) && (SIZE.test(l.text) || (sorted[i + 1] && /^\d+(?:[.,]\d+)?\s?(kg|g|ml|cl|l)\b/i.test(sorted[i + 1].text)));
+        if (nameLike && cur.some(x => /\d[.,:]\d{2}|för|for/i.test(x.text))) flush();
+        cur.push(l);
+      }
+      flush();
+    }
+    return cards.map(parseTag).filter(r => r.name && (r.price != null || r.offerPrice != null));
+  }
+
+  // Which shop the photo is from, if its name is written on it ("ICA Kvantum Lerum" at the top of ICA's page).
+  function detectShop(text, shops) {
+    const t = " " + plain(text).replace(/[^\p{L}\p{N}]+/gu, " ") + " ";
+    let best = null, score = 0;
+    for (const s of shops || []) {
+      const words = plain(s.name).replace(/[^\p{L}\p{N}]+/gu, " ").split(" ").filter(w => w.length > 1);
+      if (!words.length) continue;
+      const hit = words.filter(w => t.indexOf(" " + w + " ") >= 0).length;
+      const sc = hit === words.length ? 10 + words.length : hit / words.length >= 0.66 && hit >= 2 ? hit : 0;
+      if (sc > score) { best = s; score = sc; }
+    }
+    return best;
   }
 
   // Guess the item from what the label says, also inside long words ("Mellanmjölk" -> milk).
@@ -453,7 +569,8 @@
       const key = [loc.id || p.location_id, p.currency, per].join("|");
       const row = {id: loc.id || p.location_id, shop: shopName(loc), city: loc.osm_address_city || "", km: km(place, loc), price: value,
         currency: p.currency || "", per: per, paid: parseFloat(p.price), product: prod.product_name || p.product_name || "",
-        size: prod.quantity || "", date: p.date || "", offer: !!p.price_is_discounted};
+        size: prod.quantity || "", date: p.date || "", offer: !!p.price_is_discounted, offerText: p.offer_text || "",
+        regular: p.price_without_discount != null ? parseFloat(p.price_without_discount) : null};
       const old = best.get(key);
       if (!old || value < old.price || (value === old.price && row.date > old.date)) best.set(key, row);
     }
@@ -510,7 +627,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, parseTag, guessItem, productInfo, shopsHere, perUnit, currencyOf, sharedAdd, sharedNear, sharedToPrice, CHAINS, chainRows, chainStatus, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, parseTag, cardsFromLines, detectShop, guessItem, productInfo, shopsHere, perUnit, currencyOf, sharedAdd, sharedNear, sharedToPrice, CHAINS, chainRows, chainStatus, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, bestShop, topRows, wholeWord, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);

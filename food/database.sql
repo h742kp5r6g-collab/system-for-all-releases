@@ -138,3 +138,11 @@ revoke execute on function public.price_add(text, text, text, text, numeric, num
   double precision, double precision, text, boolean), public.price_near(double precision, double precision, double precision, text, text[]) from public;
 grant execute on function public.price_add(text, text, text, text, numeric, numeric, text, numeric, text, text, text, text,
   double precision, double precision, text, boolean), public.price_near(double precision, double precision, double precision, text, text[]) to anon, authenticated;
+
+-- ---- 27 Dec: offers (migration "shared_prices_offers") ----
+-- price = what you pay now (the offer price each when there is an offer); regular_price = the normal price next to it.
+alter table public.shared_prices add column regular_price numeric(12,2) check (regular_price is null or (regular_price > 0 and regular_price < 100000));
+alter table public.shared_prices add column offer_text text check (offer_text is null or char_length(offer_text) <= 60);
+-- price_add gets two more arguments (p_regular_price numeric, p_offer_text text) and price_near returns
+-- regular_price and offer_text too: drop both functions above and create them again with these columns
+-- (exact text: Supabase -> FoodPrices -> Database -> Migrations -> shared_prices_offers).
