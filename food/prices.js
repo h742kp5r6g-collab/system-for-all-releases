@@ -5,10 +5,12 @@
   "use strict";
   const API = "https://prices.openfoodfacts.org/api/v1";
   const GEO = "https://nominatim.openstreetmap.org";
-  const ADD_URL = "https://prices.openfoodfacts.org/app";
+  const ADD_URL = "https://prices.openfoodfacts.org/proofs/add/price-tags";   // photos of price tags, read by their computer
+  const RECEIPT_URL = "https://prices.openfoodfacts.org/proofs/add/receipt";
+  const NEAREST_RINGS = [25, 50, 100, 200];   // only for the one "nearest price" line, never for the list
   const RECENT_DAYS = 180;
   const BUTTONS = 18;     // the first 18 items get a quick button; the rest are found by typing
-  const LOCAL_KM = 5;    // 27 Dec (Giulio, after a real test): "always around you, not too far ... max 5 km"
+  const LOCAL_KM = 10;   // 27 Dec (Giulio): 5 km first, then "raise the limit to 10 km" (Lerum + Landvetter, never Landskrona)
   const RINGS = [LOCAL_KM];   // no widening: Landvetter, Lerum - never Landskrona
   const TOP = 3;
 
@@ -200,10 +202,11 @@
     if (local) {
       // The country goes with the question too, and the distance is measured here as well:
       // nothing further than LOCAL_KM is ever shown from a local search.
-      const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: LOCAL_KM};
+      const limit = place._ring || LOCAL_KM;
+      const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: limit};
       if (place.code) where.location__osm_address_country_code = place.code;
-      const found = (await allWithNames(where)).filter(p => { const d = km(place, p.location); return d != null && d <= LOCAL_KM + 0.05; });
-      return {prices: found, far: found.length ? LOCAL_KM : null};
+      const found = (await allWithNames(where)).filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; });
+      return {prices: found, far: found.length ? limit : null};
     }
     if (place.code) {
       const found = await allWithNames({location__osm_address_country_code: place.code});
@@ -211,6 +214,18 @@
       return {prices: [], far: null};
     }
     return {prices: [], far: null};
+  }
+
+  // Nothing within LOCAL_KM: one hint line - the closest shop further away that has a price, with its cheapest.
+  async function nearest(place, word, fetcher, today, readerLang) {
+    if (place.lat == null || place.lon == null) return null;
+    for (const ring of NEAREST_RINGS) {
+      const r = await search(Object.assign({}, place, {_ring: ring}), word, fetcher, today, false, readerLang);
+      const item = findItem(word, [readerLang, COUNTRY_LANG[place.code]].filter(Boolean));
+      const rows = topRows(r.prices, place, item ? item[1] : null).filter(x => x.km != null);
+      if (rows.length) return rows.sort((a, b) => a.km - b.km || a.price - b.price)[0];
+    }
+    return null;
   }
 
   function wholeWord(name, word) {
@@ -320,7 +335,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, bestShop, topRows, wholeWord, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
