@@ -305,9 +305,11 @@
   }
 
   // The shops right where you stand (OpenStreetMap: supermarkets, convenience and food shops), nearest first.
-  async function shopsHere(lat, lon, fetcher) {
-    const q = `[out:json][timeout:15];(node(around:400,${lat},${lon})[shop~"^(supermarket|convenience|grocery|greengrocer|butcher|bakery|deli|general|wholesale)$"];` +
-      `way(around:400,${lat},${lon})[shop~"^(supermarket|convenience|grocery|greengrocer|butcher|bakery|deli|general|wholesale)$"];);out center 20;`;
+  // radius 400 m = "the shop I'm standing in"; 10 km = "a shop near home" (a price seen on the shop's website).
+  async function shopsHere(lat, lon, fetcher, radius) {
+    const rad = Math.round(radius || 400), kinds = radius > 1000 ? "supermarket|convenience|grocery|wholesale" : "supermarket|convenience|grocery|greengrocer|butcher|bakery|deli|general|wholesale";
+    const q = `[out:json][timeout:20];(node(around:${rad},${lat},${lon})[shop~"^(${kinds})$"];` +
+      `way(around:${rad},${lat},${lon})[shop~"^(${kinds})$"];);out center 60;`;
     const r = await (fetcher || fetch)("https://overpass-api.de/api/interpreter", {method: "POST", body: "data=" + encodeURIComponent(q),
       headers: {"Content-Type": "application/x-www-form-urlencoded"}});
     const d = await r.json();
