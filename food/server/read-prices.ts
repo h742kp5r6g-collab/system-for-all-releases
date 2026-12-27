@@ -201,12 +201,19 @@ function lidlData(u: URL): URL | null {
   return new URL(`/q/api/search?q=${encodeURIComponent(q)}&assortment=${cc}&locale=${lang}_${cc}&version=v2.0.0&fetchsize=48`, u);
 }
 
+// Hemköp and Willys (Axfood) also fill their category pages in the browser; their own category data
+// (/sortiment/x/y -> /c/x/y) is used instead, again only if robots.txt allows it
+function axfoodData(u: URL): URL | null {
+  if (!/(^|\.)(hemkop|willys)\.se$/.test(u.hostname) || !u.pathname.startsWith("/sortiment/")) return null;
+  return new URL("/c/" + u.pathname.slice("/sortiment/".length).replace(/\/+$/, "") + "?page=0&size=60", u);
+}
+
 async function readPage(raw: string): Promise<{ text: string; host: string }> {
   const u = safeUrl(raw);
   const page = await fetchPage(u);
   let text = pageText(page.body, page.type);
   if (!hasPrices(text)) {
-    const alt = lidlData(page.url);
+    const alt = lidlData(page.url) || axfoodData(page.url);
     if (alt) { try { const d = await fetchPage(alt); const t2 = pageText(d.body, d.type); if (hasPrices(t2)) text = "TITLE: Lidl " + (u.searchParams.get("q") || "") + "\n\nPAGE DATA:\n" + t2; } catch (e) { if (e instanceof PageError && e.message !== "unreachable") throw e; } }
   }
   if (!hasPrices(text)) throw new PageError("no_prices");
