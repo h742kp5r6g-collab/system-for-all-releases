@@ -216,6 +216,58 @@
     return {prices: [], far: null};
   }
 
+  // ---- chain prices (27 Dec): chains whose own website prices are read once a night (tools/collect_*.py)
+  // into data/<country>-<chain>.json, for chains with the same price in every shop. The shops themselves
+  // come from OpenStreetMap: every shop of that chain within LOCAL_KM gets the chain's price.
+  const CHAINS = {SE: [{file: "data/se-willys.json", brand: "Willys"}]};
+  const chainCache = {};
+  async function chainData(file, fetcher) {
+    if (!(file in chainCache)) chainCache[file] = getJson(file + "?d=" + new Date().toISOString().slice(0, 10), fetcher).catch(() => null);
+    return chainCache[file];
+  }
+  async function chainShops(place, brand, fetcher) {
+    const key = brand + "|" + place.lat.toFixed(3) + "|" + place.lon.toFixed(3);
+    if (!(key in chainCache)) {
+      const d = 0.15, box = [place.lon - d * 1.8, place.lat + d, place.lon + d * 1.8, place.lat - d].join(",");
+      chainCache[key] = getJson(GEO + "/search?" + query({q: brand, viewbox: box, bounded: 1, limit: 20, format: "json",
+        countrycodes: (place.code || "").toLowerCase()}), fetcher).catch(() => []);
+    }
+    const found = await chainCache[key];
+    return (found || []).filter(s => (s.display_name || s.name || "").toLowerCase().indexOf(brand.toLowerCase()) >= 0)
+      .map(s => ({id: "osm-" + (s.osm_id || s.place_id), name: s.name || brand, lat: +s.lat, lon: +s.lon,
+        city: ((s.display_name || "").split(",")[2] || "").trim()}))
+      .map(s => Object.assign(s, {km: km(place, {osm_lat: s.lat, osm_lon: s.lon})}))
+      .filter(s => s.km != null && s.km <= LOCAL_KM + 0.05);
+  }
+  // Rows like cheapestPerShop's, for every nearby shop of every chain that has prices for this item.
+  async function chainRows(place, item, fetcher) {
+    if (!item || place.lat == null || !CHAINS[place.code]) return [];
+    const rows = [];
+    for (const c of CHAINS[place.code]) {
+      const data = await chainData(c.file, fetcher);
+      const it = data && data.items && data.items[item[0]];
+      if (!it || !it.products || !it.products.length) continue;
+      const best = it.products[0];
+      for (const s of await chainShops(place, c.brand, fetcher)) {
+        const name = s.name.toLowerCase().indexOf(c.brand.toLowerCase()) >= 0 ? s.name : c.brand + " " + s.name;
+        rows.push({id: s.id, shop: name, city: s.city, km: s.km, price: best.compare, currency: data.currency,
+          per: best.unit, paid: best.price, product: [best.brand, best.name].filter(Boolean).join(" "), size: best.size,
+          date: (data.updated || "").slice(0, 10), offer: best.offer, source: it.search, chain: c.brand});
+      }
+    }
+    return rows;
+  }
+
+  // Open Prices rows + chain rows, one per shop (a chain's nightly price wins over an older one
+  // someone typed for the same shop), cheapest first.
+  function mergeRows(rows, extra) {
+    if (!extra.length) return rows;
+    const norm2 = t => plain(t).replace(/[^\p{L}\p{N}]+/gu, "");
+    const taken = new Set(extra.map(r => norm2(r.shop)));
+    const all = rows.filter(r => !taken.has(norm2(r.shop))).concat(extra);
+    return all.sort((a, b) => ((a.per == null) - (b.per == null)) || a.price - b.price);
+  }
+
   // Nothing within LOCAL_KM: one hint line - the closest shop further away that has a price, with its cheapest.
   async function nearest(place, word, fetcher, today, readerLang) {
     if (place.lat == null || place.lon == null) return null;
@@ -335,7 +387,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, CHAINS, chainRows, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, bestShop, topRows, wholeWord, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
