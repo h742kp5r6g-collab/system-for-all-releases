@@ -7,7 +7,10 @@
   const GEO = "https://nominatim.openstreetmap.org";
   const ADD_URL = "https://prices.openfoodfacts.org/app";
   const RECENT_DAYS = 180;
+  const BUTTONS = 18;     // the first 18 items get a quick button; the rest are found by typing
   const LOCAL_KM = 10;   // 27 Dec (Giulio): "local should be max 10 km from my location"
+  const RINGS = [10, 25, 50, 100];   // ... "but should still show the top 3 lowest around": widen until 3 shops
+  const TOP = 3;
 
   // Common items: Open Food Facts category, unit to compare in, words people type (13 languages).
   // The first word of a language is its button label.
@@ -30,6 +33,34 @@
     ["en:tomatoes", "kg", {en: ["Tomatoes", "tomato"], sv: ["Tomater", "tomat"], it: ["Pomodori", "pomodoro"], de: ["Tomaten", "tomate"], fr: ["Tomates", "tomate"], es: ["Tomates", "tomate"], pt: ["Tomates", "tomate"], fi: ["Tomaatit", "tomaatti"], nb: ["Tomater", "tomat"], da: ["Tomater", "tomat"], pl: ["Pomidory", "pomidor"], zh: ["西红柿", "番茄"], ar: ["طماطم", "بندورة"]}],
     ["en:onions", "kg", {en: ["Onions", "onion"], sv: ["Lök", "gul lök"], it: ["Cipolle", "cipolla"], de: ["Zwiebeln", "zwiebel"], fr: ["Oignons", "oignon"], es: ["Cebollas", "cebolla"], pt: ["Cebolas", "cebola"], fi: ["Sipulit", "sipuli"], nb: ["Løk"], da: ["Løg"], pl: ["Cebula"], zh: ["洋葱"], ar: ["بصل"]}],
     ["en:carrots", "kg", {en: ["Carrots", "carrot"], sv: ["Morötter", "morot"], it: ["Carote", "carota"], de: ["Karotten", "möhren"], fr: ["Carottes", "carotte"], es: ["Zanahorias", "zanahoria"], pt: ["Cenouras", "cenoura"], fi: ["Porkkanat", "porkkana"], nb: ["Gulrøtter", "gulrot"], da: ["Gulerødder"], pl: ["Marchew"], zh: ["胡萝卜"], ar: ["جزر"]}],
+    // 27 Dec (Giulio: "even if I'm in Sweden and write in Italian it should understand"): more everyday items.
+    ["en:hams", "kg", {en: ["Ham"], sv: ["Skinka"], it: ["Prosciutto"], de: ["Schinken"], fr: ["Jambon"], es: ["Jamón", "jamon"], pt: ["Fiambre", "presunto"], fi: ["Kinkku"], nb: ["Skinke"], da: ["Skinke"], pl: ["Szynka"], zh: ["火腿"], ar: ["لحم مقدد", "هام"]}],
+    ["en:sausages", "kg", {en: ["Sausages", "sausage"], sv: ["Korv"], it: ["Salsicce", "salsiccia", "würstel"], de: ["Würstchen", "wurst"], fr: ["Saucisses", "saucisse"], es: ["Salchichas", "salchicha"], pt: ["Salsichas", "salsicha"], fi: ["Makkara"], nb: ["Pølser", "pølse"], da: ["Pølser", "pølse"], pl: ["Kiełbasa", "parówki"], zh: ["香肠"], ar: ["نقانق", "سجق"]}],
+    ["en:creams", "l", {en: ["Cream"], sv: ["Grädde"], it: ["Panna"], de: ["Sahne"], fr: ["Crème", "creme"], es: ["Nata", "crema"], pt: ["Natas"], fi: ["Kerma"], nb: ["Fløte"], da: ["Fløde"], pl: ["Śmietana", "smietana"], zh: ["奶油"], ar: ["قشطة", "كريمة"]}],
+    ["en:oat-flakes", "kg", {en: ["Oats", "oat flakes", "porridge oats"], sv: ["Havregryn"], it: ["Fiocchi d'avena", "avena"], de: ["Haferflocken"], fr: ["Flocons d'avoine", "avoine"], es: ["Copos de avena", "avena"], pt: ["Flocos de aveia", "aveia"], fi: ["Kaurahiutaleet"], nb: ["Havregryn"], da: ["Havregryn"], pl: ["Płatki owsiane"], zh: ["燕麦片", "燕麦"], ar: ["شوفان"]}],
+    ["en:breakfast-cereals", "kg", {en: ["Cereal", "cornflakes"], sv: ["Flingor", "cornflakes"], it: ["Cereali", "cornflakes"], de: ["Cornflakes", "müsli"], fr: ["Céréales", "cereales"], es: ["Cereales"], pt: ["Cereais"], fi: ["Murot"], nb: ["Frokostblanding"], da: ["Morgenmadsprodukter", "cornflakes"], pl: ["Płatki śniadaniowe"], zh: ["麦片", "早餐谷物"], ar: ["رقائق الذرة", "حبوب الإفطار"]}],
+    ["en:teas", "kg", {en: ["Tea"], sv: ["Te"], it: ["Tè", "te"], de: ["Tee"], fr: ["Thé", "the"], es: ["Té", "te"], pt: ["Chá", "cha"], fi: ["Tee"], nb: ["Te"], da: ["Te"], pl: ["Herbata"], zh: ["茶", "茶叶"], ar: ["شاي"]}],
+    ["en:orange-juices", "l", {en: ["Orange juice", "juice"], sv: ["Apelsinjuice", "juice"], it: ["Succo d'arancia", "succo"], de: ["Orangensaft", "saft"], fr: ["Jus d'orange", "jus"], es: ["Zumo de naranja", "jugo de naranja", "zumo"], pt: ["Sumo de laranja", "suco de laranja"], fi: ["Appelsiinimehu", "mehu"], nb: ["Appelsinjuice", "juice"], da: ["Appelsinjuice", "juice"], pl: ["Sok pomarańczowy", "sok"], zh: ["橙汁", "果汁"], ar: ["عصير برتقال", "عصير"]}],
+    ["en:waters", "l", {en: ["Water"], sv: ["Vatten"], it: ["Acqua"], de: ["Wasser"], fr: ["Eau"], es: ["Agua"], pt: ["Água", "agua"], fi: ["Vesi"], nb: ["Vann"], da: ["Vand"], pl: ["Woda"], zh: ["水", "矿泉水"], ar: ["ماء", "مياه"]}],
+    ["en:sunflower-oils", "l", {en: ["Sunflower oil", "cooking oil"], sv: ["Solrosolja", "matolja"], it: ["Olio di semi di girasole", "olio di semi"], de: ["Sonnenblumenöl"], fr: ["Huile de tournesol"], es: ["Aceite de girasol"], pt: ["Óleo de girassol"], fi: ["Auringonkukkaöljy"], nb: ["Solsikkeolje"], da: ["Solsikkeolie"], pl: ["Olej słonecznikowy", "olej"], zh: ["葵花籽油", "食用油"], ar: ["زيت دوار الشمس", "زيت"]}],
+    ["en:salts", "kg", {en: ["Salt"], sv: ["Salt"], it: ["Sale"], de: ["Salz"], fr: ["Sel"], es: ["Sal"], pt: ["Sal"], fi: ["Suola"], nb: ["Salt"], da: ["Salt"], pl: ["Sól", "sol"], zh: ["盐"], ar: ["ملح"]}],
+    ["en:honeys", "kg", {en: ["Honey"], sv: ["Honung"], it: ["Miele"], de: ["Honig"], fr: ["Miel"], es: ["Miel"], pt: ["Mel"], fi: ["Hunaja"], nb: ["Honning"], da: ["Honning"], pl: ["Miód", "miod"], zh: ["蜂蜜"], ar: ["عسل"]}],
+    ["en:jams", "kg", {en: ["Jam"], sv: ["Sylt"], it: ["Marmellata", "confettura"], de: ["Marmelade", "konfitüre"], fr: ["Confiture"], es: ["Mermelada"], pt: ["Compota", "doce"], fi: ["Hillo"], nb: ["Syltetøy"], da: ["Syltetøj"], pl: ["Dżem", "dzem"], zh: ["果酱"], ar: ["مربى"]}],
+    ["en:chocolates", "kg", {en: ["Chocolate"], sv: ["Choklad"], it: ["Cioccolato", "cioccolata"], de: ["Schokolade"], fr: ["Chocolat"], es: ["Chocolate"], pt: ["Chocolate"], fi: ["Suklaa"], nb: ["Sjokolade"], da: ["Chokolade"], pl: ["Czekolada"], zh: ["巧克力"], ar: ["شوكولاتة", "شوكولاته"]}],
+    ["en:biscuits", "kg", {en: ["Biscuits", "cookies"], sv: ["Kex", "kakor"], it: ["Biscotti"], de: ["Kekse"], fr: ["Biscuits"], es: ["Galletas"], pt: ["Bolachas", "biscoitos"], fi: ["Keksit", "keksi"], nb: ["Kjeks"], da: ["Kiks", "småkager"], pl: ["Ciastka", "herbatniki"], zh: ["饼干"], ar: ["بسكويت"]}],
+    ["en:canned-tunas", "kg", {en: ["Tuna"], sv: ["Tonfisk"], it: ["Tonno"], de: ["Thunfisch"], fr: ["Thon"], es: ["Atún", "atun"], pt: ["Atum"], fi: ["Tonnikala"], nb: ["Tunfisk"], da: ["Tun"], pl: ["Tuńczyk", "tunczyk"], zh: ["金枪鱼"], ar: ["تونة"]}],
+    ["en:salmons", "kg", {en: ["Salmon"], sv: ["Lax"], it: ["Salmone"], de: ["Lachs"], fr: ["Saumon"], es: ["Salmón", "salmon"], pt: ["Salmão", "salmao"], fi: ["Lohi"], nb: ["Laks"], da: ["Laks"], pl: ["Łosoś", "losos"], zh: ["三文鱼", "鲑鱼"], ar: ["سلمون"]}],
+    ["en:chickens", "kg", {en: ["Chicken"], sv: ["Kyckling"], it: ["Pollo"], de: ["Hähnchen", "huhn"], fr: ["Poulet"], es: ["Pollo"], pt: ["Frango"], fi: ["Kana", "broileri"], nb: ["Kylling"], da: ["Kylling"], pl: ["Kurczak"], zh: ["鸡肉", "鸡"], ar: ["دجاج"]}],
+    ["en:lentils", "kg", {en: ["Lentils"], sv: ["Linser"], it: ["Lenticchie"], de: ["Linsen"], fr: ["Lentilles"], es: ["Lentejas"], pt: ["Lentilhas"], fi: ["Linssit"], nb: ["Linser"], da: ["Linser"], pl: ["Soczewica"], zh: ["扁豆", "小扁豆"], ar: ["عدس"]}],
+    ["en:chickpeas", "kg", {en: ["Chickpeas"], sv: ["Kikärtor"], it: ["Ceci"], de: ["Kichererbsen"], fr: ["Pois chiches"], es: ["Garbanzos"], pt: ["Grão-de-bico", "grao de bico"], fi: ["Kikherneet"], nb: ["Kikerter"], da: ["Kikærter"], pl: ["Ciecierzyca"], zh: ["鹰嘴豆"], ar: ["حمص"]}],
+    ["en:tomato-sauces", "kg", {en: ["Tomato sauce", "passata"], sv: ["Krossade tomater", "tomatsås", "passata"], it: ["Passata", "salsa di pomodoro", "pelati"], de: ["Tomatensoße", "passierte tomaten"], fr: ["Sauce tomate", "coulis de tomate"], es: ["Tomate triturado", "salsa de tomate"], pt: ["Polpa de tomate", "molho de tomate"], fi: ["Tomaattimurska", "tomaattikastike"], nb: ["Hakkede tomater", "tomatsaus"], da: ["Hakkede tomater", "tomatsauce"], pl: ["Passata", "sos pomidorowy"], zh: ["番茄酱", "番茄酱汁"], ar: ["صلصة طماطم", "معجون طماطم"]}],
+    ["en:cucumbers", "kg", {en: ["Cucumber"], sv: ["Gurka"], it: ["Cetrioli", "cetriolo"], de: ["Gurke", "gurken"], fr: ["Concombre"], es: ["Pepino"], pt: ["Pepino"], fi: ["Kurkku"], nb: ["Agurk"], da: ["Agurk"], pl: ["Ogórek", "ogorek"], zh: ["黄瓜"], ar: ["خيار"]}],
+    ["en:lemons", "kg", {en: ["Lemons", "lemon"], sv: ["Citroner", "citron"], it: ["Limoni", "limone"], de: ["Zitronen", "zitrone"], fr: ["Citrons", "citron"], es: ["Limones", "limón", "limon"], pt: ["Limões", "limao"], fi: ["Sitruunat", "sitruuna"], nb: ["Sitroner", "sitron"], da: ["Citroner", "citron"], pl: ["Cytryny", "cytryna"], zh: ["柠檬"], ar: ["ليمون"]}],
+    ["en:oranges", "kg", {en: ["Oranges", "orange"], sv: ["Apelsiner", "apelsin"], it: ["Arance", "arancia"], de: ["Orangen", "orange"], fr: ["Oranges", "orange"], es: ["Naranjas", "naranja"], pt: ["Laranjas", "laranja"], fi: ["Appelsiinit", "appelsiini"], nb: ["Appelsiner", "appelsin"], da: ["Appelsiner", "appelsin"], pl: ["Pomarańcze", "pomarancza"], zh: ["橙子", "橘子"], ar: ["برتقال"]}],
+    ["en:grapes", "kg", {en: ["Grapes"], sv: ["Vindruvor", "druvor"], it: ["Uva"], de: ["Trauben", "weintrauben"], fr: ["Raisin", "raisins"], es: ["Uvas", "uva"], pt: ["Uvas", "uva"], fi: ["Viinirypäleet"], nb: ["Druer"], da: ["Vindruer", "druer"], pl: ["Winogrona"], zh: ["葡萄"], ar: ["عنب"]}],
+    ["en:strawberries", "kg", {en: ["Strawberries", "strawberry"], sv: ["Jordgubbar"], it: ["Fragole", "fragola"], de: ["Erdbeeren"], fr: ["Fraises", "fraise"], es: ["Fresas", "fresa"], pt: ["Morangos", "morango"], fi: ["Mansikat", "mansikka"], nb: ["Jordbær"], da: ["Jordbær"], pl: ["Truskawki"], zh: ["草莓"], ar: ["فراولة"]}],
+    ["en:garlic", "kg", {en: ["Garlic"], sv: ["Vitlök"], it: ["Aglio"], de: ["Knoblauch"], fr: ["Ail"], es: ["Ajo"], pt: ["Alho"], fi: ["Valkosipuli"], nb: ["Hvitløk"], da: ["Hvidløg"], pl: ["Czosnek"], zh: ["大蒜", "蒜"], ar: ["ثوم"]}],
+    ["en:sweet-peppers", "kg", {en: ["Peppers", "bell pepper"], sv: ["Paprika"], it: ["Peperoni", "peperone"], de: ["Paprika"], fr: ["Poivrons", "poivron"], es: ["Pimientos", "pimiento"], pt: ["Pimentos", "pimento", "pimentão"], fi: ["Paprika"], nb: ["Paprika"], da: ["Peberfrugt"], pl: ["Papryka"], zh: ["甜椒", "彩椒"], ar: ["فلفل حلو", "فلفل رومي"]}],
   ];
 
   // Every country and territory (ISO 3166-1); the browser writes the names in the reader's language.
@@ -42,15 +73,40 @@
     "UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW").split(" ");
 
   function norm(t) { return String(t || "").toLowerCase().replace(/’/g, "'").split(/\s+/).filter(Boolean).join(" "); }
+  // for matching only: "caffè" = "caffe", "mjölk" = "mjolk", "Œufs" = "oeufs"
+  function plain(t) { return norm(t).replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/ø/g, "o").replace(/ß/g, "ss").replace(/ł/g, "l")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 
-  function findItem(word) {
-    const w = norm(word);
+  // A typed word in any of the 13 languages -> an item, wherever the family is. First the whole text
+  // ("latte", "olio d'oliva"), then the longest known word inside it ("latte intero" -> milk).
+  // langs: the reader's language first, then the country's ("mel" is flour in Norwegian, honey in Portuguese).
+  function findItem(word, langs) {
+    const w = plain(word);
     if (!w) return null;
+    for (const l of (langs || []))
+      for (const item of ITEMS)
+        if ((item[2][l] || []).some(x => plain(x) === w)) return item;
     for (const item of ITEMS)
       for (const lang in item[2])
-        if (item[2][lang].some(x => norm(x) === w)) return item;
-    return null;
+        if (item[2][lang].some(x => plain(x) === w)) return item;
+    const pad = " " + w.replace(/[^\p{L}\p{N}' ]/gu, " ").replace(/\s+/g, " ") + " ";
+    let best = null, len = 0;
+    for (const item of ITEMS)
+      for (const lang in item[2])
+        for (const x of item[2][lang]) {
+          const p = plain(x);
+          const cjk = /[\u3400-\u9fff]/.test(p);     // Chinese has no spaces between words
+          if (p.length > len && (cjk ? w.indexOf(p) >= 0 : pad.indexOf(" " + p + " ") >= 0)) { best = item; len = p.length; }
+        }
+    return best;
   }
+
+  // The language people write product names in, per country (for the product-name search).
+  const COUNTRY_LANG = {SE: "sv", FI: "fi", IT: "it", SM: "it", VA: "it", DE: "de", AT: "de", CH: "de", LI: "de", FR: "fr", BE: "fr",
+    LU: "fr", MC: "fr", ES: "es", MX: "es", AR: "es", CO: "es", CL: "es", PE: "es", VE: "es", EC: "es", GT: "es", CU: "es", BO: "es",
+    DO: "es", HN: "es", PY: "es", SV: "es", NI: "es", CR: "es", PA: "es", UY: "es", PT: "pt", BR: "pt", AO: "pt", MZ: "pt",
+    NO: "nb", DK: "da", PL: "pl", CN: "zh", TW: "zh", HK: "zh", MO: "zh", SG: "zh", SA: "ar", AE: "ar", EG: "ar", MA: "ar", DZ: "ar",
+    TN: "ar", JO: "ar", LB: "ar", IQ: "ar", KW: "ar", QA: "ar", BH: "ar", OM: "ar", YE: "ar", LY: "ar", SY: "ar", SD: "ar", PS: "ar"};
 
   function label(item, lang) { return (item[2][lang] || item[2].en)[0]; }
 
@@ -107,11 +163,16 @@
   // place = {code: "SE", lat?, lon?}. With a point on the map: only shops within LOCAL_KM, never further.
   // The whole country only without a point, or when the person asks for it (wide = true).
   // Returns {prices, far}: far = LOCAL_KM, "country", or null (nothing found).
-  async function search(place, word, fetcher, today, wide) {
-    const item = findItem(word);
+  async function search(place, word, fetcher, today, wide, readerLang) {
+    const item = findItem(word, [readerLang, COUNTRY_LANG[place.code]].filter(Boolean));
     let whats;
-    if (item) whats = [{category_tag: item[0]}, {product__categories_tags__contains: item[0]}];
-    else {
+    if (item) {
+      whats = [{category_tag: item[0]}, {product__categories_tags__contains: item[0]}];
+      const local = item[2][COUNTRY_LANG[place.code] || "en"] || item[2].en;     // "prosciutto" in Sweden -> "Skinka"
+      const codes = [];
+      for (const x of local.slice(0, 2)) for (const c of await productCodes(x, fetcher)) if (codes.indexOf(c) < 0) codes.push(c);
+      if (codes.length) whats.push({product_code__in: codes.slice(0, 30).join(",")});
+    } else {
       const codes = await productCodes(word, fetcher);
       if (!codes.length) return {prices: [], far: null};
       whats = [{product_code__in: codes.join(",")}];
@@ -123,15 +184,29 @@
     }
     const local = place.lat != null && place.lon != null && !wide;
     if (local) {
-      const found = (await all({lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: LOCAL_KM}))
-        .filter(p => { const d = km(place, p.location); return d == null || d <= LOCAL_KM + 0.05; });  // a second check here
-      return {prices: found, far: found.length ? LOCAL_KM : null};
+      // The country goes with every question too: if the server ever ignored the point, still only this
+      // country's shops come back; the distance is then measured here and sorted out ring by ring.
+      let last = null;
+      for (const ring of RINGS) {
+        const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: ring};
+        if (place.code) where.location__osm_address_country_code = place.code;
+        const found = (await all(where)).filter(p => { const d = km(place, p.location); return d == null || d <= ring + 0.05; });
+        if (found.length) last = {prices: found, far: ring};
+        if (shops(found) >= TOP) return last;
+      }
+      return last || {prices: [], far: null};
     }
     if (place.code) {
       const found = await all({location__osm_address_country_code: place.code});
       if (found.length) return {prices: found, far: "country"};
     }
     return {prices: [], far: null};
+  }
+
+  function shops(prices) {
+    const ids = new Set();
+    for (const p of prices) if (comparable(p)[0] != null) ids.add((p.location || {}).id || p.location_id);
+    return ids.size;
   }
 
   function comparable(p) {
@@ -186,7 +261,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, LOCAL_KM, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
