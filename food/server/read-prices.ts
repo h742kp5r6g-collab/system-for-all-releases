@@ -4,7 +4,7 @@
 // If a secret ANTHROPIC_API_KEY is set instead, Claude is used. Keys live only in this project's secrets.
 // Children's accounts never come here (the page uses the phone's own reader for them), and are refused.
 // At most DAILY_LIMIT photos a day for the whole world (public.ai_take), inside the free allowance.
-const DAILY_LIMIT = Number(Deno.env.get("AI_DAILY_LIMIT") || 400);
+const DAILY_LIMIT = Number(Deno.env.get("AI_DAILY_LIMIT") || 800);
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info",
