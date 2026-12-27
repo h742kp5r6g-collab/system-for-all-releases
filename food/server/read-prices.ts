@@ -57,8 +57,9 @@ async function askGemini(key: string, media: string, image: string): Promise<str
           method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: ctl.signal,
           body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }], generationConfig: config }),
         });
-      } catch (e) { clearTimeout(timer); throw new Error("gemini " + model + ": " + String(e).slice(0, 80)); }
+      } catch (e) { clearTimeout(timer); console.log(`gemini ${model} failed after ${Date.now() - started} ms: ${String(e).slice(0, 80)}`); throw new Error("gemini " + model + ": " + String(e).slice(0, 80)); }
       clearTimeout(timer);
+      console.log(`gemini ${model} thinking-off=${thinking} -> ${r.status} in ${Date.now() - started} ms`);
       if (r.status === 400 && thinking) { last = await r.text(); if (/thinking/i.test(last)) continue; throw new Error("gemini 400 " + last.slice(0, 200)); }
       if ([404, 429, 500, 503].includes(r.status)) { last = `${model}: ${r.status}`; break; }   // unknown or busy: the next model (like Erika)
       if (!r.ok) throw new Error("gemini " + model + " " + r.status + " " + (await r.text()).slice(0, 200));
@@ -104,7 +105,7 @@ Deno.serve(async (req: Request) => {
 
   let text = "";
   try { text = !gemini ? await askClaude(claude!, media, image) : await askGemini(gemini, media, image); }
-  catch (e) { return json({ error: "ai", detail: String(e).slice(0, 300) }, 502); }
+  catch (e) { console.log("ai error: " + String(e).slice(0, 300)); return json({ error: "ai", detail: String(e).slice(0, 300) }, 502); }
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return json({ error: "no json" }, 502);
   try {
