@@ -42,7 +42,7 @@ Pasta shapes (rigatoni, fusilli, penne, riccioli...) are en:pastas; rice kinds (
 async function askGemini(key: string, media: string, image: string): Promise<string> {
   // the same models as Erika (src/sfa_ai.py): the newest first, then the backups. No "thinking": reading
   // prices needs none, and it made a photo take 30-80 s. Each try has 40 s; after a timeout we stop.
-  const models = [Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+  const models = [Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
   let last = "";
   const started = Date.now();
   const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
