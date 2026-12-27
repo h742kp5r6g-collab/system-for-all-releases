@@ -207,11 +207,14 @@
       const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: limit};
       if (place.code) where.location__osm_address_country_code = place.code;
       let found = (await allWithNames(where)).filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; });
+      const openCount = found.length;
+      let sharedCount = 0;
       try {   // + what families scanned with the app
-        const shared = await sharedNear(place, item ? item[0] : null, item ? null : codesFor, limit, fetcher);
-        found = found.concat(shared.filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; }));
+        const shared = (await sharedNear(place, item ? item[0] : null, item ? null : codesFor, limit, fetcher))
+          .filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; });
+        sharedCount = shared.length; found = found.concat(shared);
       } catch (e) {}
-      return {prices: found, far: found.length ? limit : null};
+      return {prices: found, far: found.length ? limit : null, counts: {open: openCount, shared: sharedCount}};
     }
     if (place.code) {
       const found = await allWithNames({location__osm_address_country_code: place.code});
@@ -352,6 +355,12 @@
       .filter(s => s.km != null && s.km <= LOCAL_KM + 0.05);
   }
   // Rows like cheapestPerShop's, for every nearby shop of every chain that has prices for this item.
+  // For the "what was checked" line: when each chain's file was last made (or null = not yet).
+  async function chainStatus(place, fetcher) {
+    const out = [];
+    for (const c of (CHAINS[place.code] || [])) { const d = await chainData(c.file, fetcher); out.push({brand: c.brand, updated: d && d.updated}); }
+    return out;
+  }
   async function chainRows(place, item, fetcher) {
     if (!item || place.lat == null || !CHAINS[place.code]) return [];
     const rows = [];
@@ -499,7 +508,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, parseTag, guessItem, productInfo, shopsHere, perUnit, currencyOf, sharedAdd, sharedNear, sharedToPrice, CHAINS, chainRows, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, parseTag, guessItem, productInfo, shopsHere, perUnit, currencyOf, sharedAdd, sharedNear, sharedToPrice, CHAINS, chainRows, chainStatus, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, bestShop, topRows, wholeWord, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
