@@ -45,7 +45,7 @@ async function askGemini(key: string, parts: unknown[]): Promise<string> {
   // Erika's models (src/sfa_ai.py). Google's free tier sometimes hangs for a minute, so two models are asked AT ONCE
   // and the first good answer wins; if both fail, the other two. Each try has 35 s. No "thinking": reading prices needs none.
   const first = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
-  const pairs = [[first, "gemini-3.5-flash-lite"], ["gemini-3.5-flash", "gemini-2.5-flash"]];
+  const pairs = [[first, "gemini-3.5-flash-lite"], ["gemini-3.5-flash", "gemini-flash-lite-latest"]];   // 2.5-flash is gone (404)
   const started = Date.now();
   const one = async (model: string): Promise<string> => {
     for (const thinking of model.includes("lite") ? [false] : [true, false]) {   // lite refuses the thinking setting
@@ -70,7 +70,8 @@ async function askGemini(key: string, parts: unknown[]): Promise<string> {
     throw new Error(`${model}: refused`);
   };
   let last = "";
-  for (const pair of pairs) {
+  for (const [k, pair] of pairs.entries()) {
+    if (k) await new Promise((ok) => setTimeout(ok, 1500));   // "busy" (503) often clears after a moment
     try { return await Promise.any(pair.map(one)); }
     catch (e) { last = String((e as AggregateError).errors?.map(String).join("; ") || e).slice(0, 200); }
   }
