@@ -472,10 +472,13 @@
       const sc = hit === words.length ? 10 + words.length : hit / words.length >= 0.66 && hit >= 2 ? hit : 0;
       if (sc > score) { best = s; score = sc; }
     }
-    if (!best) {   // only the chain is named ("Lidl Plus Offers"): its nearest shop (shops come nearest first)
+    // Only the chain is named ("Lidl Plus Offers"): its nearest shop - but ONLY for chains with one price
+    // in every shop. ICA and Coop shops each have their own prices, so for them we never guess.
+    const SAME_PRICE = ["lidl", "willys", "aldi", "netto", "hemköp", "hemkop", "rema", "kiwi", "walmart", "costco", "mercadona"];
+    if (!best) {
       for (const s of shops || []) {
         const brand = plain(s.name).split(/[^\p{L}\p{N}]+/u)[0];
-        if (brand && brand.length >= 3 && t.indexOf(" " + brand + " ") >= 0) return s;
+        if (SAME_PRICE.indexOf(brand) >= 0 && t.indexOf(" " + brand + " ") >= 0) return s;
       }
     }
     return best;

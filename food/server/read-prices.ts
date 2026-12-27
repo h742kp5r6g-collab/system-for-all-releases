@@ -40,21 +40,31 @@ Rules: one entry per product you can see with a readable price; skip cut-off pro
 Pasta shapes (rigatoni, fusilli, penne, riccioli...) are en:pastas; rice kinds (jasmin, basmati, carnaroli...) are en:rices; potatoes en:potatoes.`;
 
 async function askGemini(key: string, media: string, image: string): Promise<string> {
-  // the same models as Erika (src/sfa_ai.py): the newest first, then the backups
+  // the same models as Erika (src/sfa_ai.py): the newest first, then the backups. No "thinking": reading
+  // prices needs none, and it made a photo take 30-80 s. Each try has 40 s; after a timeout we stop.
   const models = [Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
   let last = "";
+  const started = Date.now();
   for (const model of models) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json" },
-      }),
-    });
-    if ([404, 429, 500, 503].includes(r.status)) { last = `${model}: ${r.status}`; continue; }   // unknown or busy: the next model (like Erika)
-    if (!r.ok) throw new Error("gemini " + model + " " + r.status + " " + (await r.text()).slice(0, 200));
-    const out = await r.json();
-    return ((out.candidates || [])[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
+    for (const thinking of [true, false]) {          // first with thinking switched off; if a model refuses that, without the setting
+      if (Date.now() - started > 100_000) throw new Error("gemini: out of time");
+      const config: Record<string, unknown> = { temperature: 0, responseMimeType: "application/json" };
+      if (thinking) config.thinkingConfig = { thinkingBudget: 0 };
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40_000);
+      let r: Response;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: ctl.signal,
+          body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }], generationConfig: config }),
+        });
+      } catch (e) { clearTimeout(timer); throw new Error("gemini " + model + ": " + String(e).slice(0, 80)); }
+      clearTimeout(timer);
+      if (r.status === 400 && thinking) { last = await r.text(); if (/thinking/i.test(last)) continue; throw new Error("gemini 400 " + last.slice(0, 200)); }
+      if ([404, 429, 500, 503].includes(r.status)) { last = `${model}: ${r.status}`; break; }   // unknown or busy: the next model (like Erika)
+      if (!r.ok) throw new Error("gemini " + model + " " + r.status + " " + (await r.text()).slice(0, 200));
+      const out = await r.json();
+      return ((out.candidates || [])[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
+    }
   }
   throw new Error("gemini: no model answered (" + last.slice(0, 120) + ")");
 }
