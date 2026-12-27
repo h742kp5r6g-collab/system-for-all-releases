@@ -218,13 +218,17 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "post only" }, 405);
   const gemini = Deno.env.get("GEMINI_API_KEY"), claude = Deno.env.get("ANTHROPIC_API_KEY");
   if (!gemini && !claude) return json({ error: "no_key" }, 503);
-  let body: { image?: string; media_type?: string; child?: boolean; url?: string };
+  let body: { image?: string; media_type?: string; child?: boolean; url?: string; page_text?: string };
   try { body = await req.json(); } catch { return json({ error: "bad json" }, 400); }
   // Children's accounts: no online AI here (Gemini never; Claude only when a parent allows it - not built yet)
   if (body.child) return json({ error: "not for children" }, 403);
   const link = typeof body.url === "string" ? body.url.slice(0, 2000) : "";
   const image = String(body.image || "");
   const media = ["image/jpeg", "image/png", "image/webp"].includes(String(body.media_type)) ? String(body.media_type) : "image/jpeg";
+  // the text of a page the person has open in their own browser (sent by the "read this page" bookmark): nothing to fetch
+  const pageTextIn = typeof body.page_text === "string" ? body.page_text.slice(0, 60_000) : "";
+  if (pageTextIn && !link) return json({ error: "bad_link" }, 400);
+  if (pageTextIn && !hasPrices(pageTextIn)) return json({ error: "no_prices" }, 422);
   if (!link && (!/^[A-Za-z0-9+/=]+$/.test(image) || image.length < 1000 || image.length > 2_800_000)) return json({ error: "bad image" }, 400);
   if (link) { try { safeUrl(link); } catch { return json({ error: "bad_link" }, 400); } }
 
@@ -240,7 +244,7 @@ Deno.serve(async (req: Request) => {
   let gParts: unknown[], cContent: unknown[], host: string | null = null;
   if (link) {
     let page: { text: string; host: string };
-    try { page = await readPage(link); }
+    try { page = pageTextIn ? { text: pageTextIn, host: safeUrl(link).hostname.replace(/^www\./, "") } : await readPage(link); }
     catch (e) { const why = e instanceof PageError ? e.message : "unreachable"; console.log(`page ${why}: ${link.slice(0, 120)}`); return json({ error: why }, 422); }
     host = page.host;
     console.log(`page ${host}: ${page.text.length} chars`);
