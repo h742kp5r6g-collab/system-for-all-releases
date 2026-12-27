@@ -25,7 +25,7 @@
     ["en:rices", "kg", {en: ["Rice"], sv: ["Ris"], it: ["Riso"], de: ["Reis"], fr: ["Riz"], es: ["Arroz"], pt: ["Arroz"], fi: ["Riisi"], nb: ["Ris"], da: ["Ris"], pl: ["Ryż"], zh: ["大米", "米"], ar: ["أرز", "رز"]}],
     ["en:coffees", "kg", {en: ["Coffee"], sv: ["Kaffe"], it: ["Caffè", "caffe"], de: ["Kaffee"], fr: ["Café", "cafe"], es: ["Café", "cafe"], pt: ["Café", "cafe"], fi: ["Kahvi"], nb: ["Kaffe"], da: ["Kaffe"], pl: ["Kawa"], zh: ["咖啡"], ar: ["قهوة"]}],
     ["en:sugars", "kg", {en: ["Sugar"], sv: ["Socker"], it: ["Zucchero"], de: ["Zucker"], fr: ["Sucre"], es: ["Azúcar", "azucar"], pt: ["Açúcar", "acucar"], fi: ["Sokeri"], nb: ["Sukker"], da: ["Sukker"], pl: ["Cukier"], zh: ["糖", "白糖"], ar: ["سكر"]}],
-    ["en:wheat-flours", "kg", {en: ["Flour"], sv: ["Vetemjöl", "mjöl"], it: ["Farina"], de: ["Mehl"], fr: ["Farine"], es: ["Harina"], pt: ["Farinha"], fi: ["Vehnäjauho", "jauho"], nb: ["Hvetemel", "mel"], da: ["Hvedemel", "mel"], pl: ["Mąka", "maka"], zh: ["面粉"], ar: ["دقيق", "طحين"]}],
+    ["en:flours", "kg", {en: ["Flour"], sv: ["Vetemjöl", "mjöl"], it: ["Farina"], de: ["Mehl"], fr: ["Farine"], es: ["Harina"], pt: ["Farinha"], fi: ["Vehnäjauho", "jauho"], nb: ["Hvetemel", "mel"], da: ["Hvedemel", "mel"], pl: ["Mąka", "maka"], zh: ["面粉"], ar: ["دقيق", "طحين"]}],
     ["en:olive-oils", "l", {en: ["Olive oil"], sv: ["Olivolja"], it: ["Olio d'oliva", "olio"], de: ["Olivenöl"], fr: ["Huile d'olive"], es: ["Aceite de oliva", "aceite"], pt: ["Azeite"], fi: ["Oliiviöljy"], nb: ["Olivenolje"], da: ["Olivenolie"], pl: ["Oliwa"], zh: ["橄榄油"], ar: ["زيت زيتون"]}],
     ["en:bananas", "kg", {en: ["Bananas", "banana"], sv: ["Bananer", "banan"], it: ["Banane", "banana"], de: ["Bananen", "banane"], fr: ["Bananes", "banane"], es: ["Plátanos", "platano", "banana"], pt: ["Bananas", "banana"], fi: ["Banaanit", "banaani"], nb: ["Bananer", "banan"], da: ["Bananer", "banan"], pl: ["Banany", "banan"], zh: ["香蕉"], ar: ["موز"]}],
     ["en:apples", "kg", {en: ["Apples", "apple"], sv: ["Äpplen", "äpple"], it: ["Mele", "mela"], de: ["Äpfel", "apfel"], fr: ["Pommes", "pomme"], es: ["Manzanas", "manzana"], pt: ["Maçãs", "maca"], fi: ["Omenat", "omena"], nb: ["Epler", "eple"], da: ["Æbler", "æble"], pl: ["Jabłka", "jablko"], zh: ["苹果"], ar: ["تفاح"]}],
@@ -144,15 +144,17 @@
   }
 
   async function findCity(city, code, fetcher) {
-    const d = await getJson(GEO + "/search?" + query({city: city, countrycodes: code.toLowerCase(), format: "json", limit: 1}), fetcher);
+    // the town itself, not the middle of its municipality ("Lerum", not "Lerums kommun")
+    let d = await getJson(GEO + "/search?" + query({q: city, countrycodes: code.toLowerCase(), featureType: "settlement", format: "json", limit: 1}), fetcher);
+    if (!d.length) d = await getJson(GEO + "/search?" + query({city: city, countrycodes: code.toLowerCase(), format: "json", limit: 1}), fetcher);
     if (!d.length) return null;
     return {lat: +d[0].lat, lon: +d[0].lon, name: d[0].display_name};
   }
 
   async function whereAmI(lat, lon, fetcher) {
-    const d = await getJson(GEO + "/reverse?" + query({lat: lat, lon: lon, format: "json", zoom: 10}), fetcher);
+    const d = await getJson(GEO + "/reverse?" + query({lat: lat, lon: lon, format: "json", zoom: 14}), fetcher);
     const a = d.address || {};
-    return {code: (a.country_code || "").toUpperCase(), city: a.city || a.town || a.village || a.municipality || ""};
+    return {code: (a.country_code || "").toUpperCase(), city: a.town || a.village || a.suburb || a.city || a.municipality || ""};
   }
 
   async function productCodes(text, fetcher) {

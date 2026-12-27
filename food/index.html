@@ -89,7 +89,7 @@ footer{display:flex;gap:10px;align-items:center;justify-content:space-between;ma
 <footer class="small muted"><span id="t_source"></span><a id="add" target="_blank" rel="noopener"><button type="button" id="t_add"></button></a></footer>
 <p class="small muted" id="t_phone"></p>
 </main>
-<script src="prices.js?v=8"></script>
+<script src="prices.js?v=9"></script>
 <script>
 const T = {
 en:{s_share:"Share with family",s_shared:"Shared list: everyone with the link sees and changes it.",s_copy:"Copy link",s_copied:"Link copied",s_leave:"Stop sharing on this device",s_err:"Can't reach the shared list right now. Trying again…",s_cleardone:"Remove ticked",s_title:"Our shopping list",s_bought:"Bought",t_prices:"Prices",t_list:"Shopping list",l_add:"Add to your list (milk, pasta…)",l_btn:"Add",l_empty:"Your list is empty. Write what you need, or tap below.",l_best:"Find the best shop",l_checking:"Checking prices: {0} of {1}…",l_title:"Best shop for your list",l_has:"{0} of {1} items",l_avg:"on average {0}% above the cheapest",l_avg0:"the cheapest for these items",l_others:"Other shops",l_peritem:"Cheapest shop for each item",l_missing:"No prices yet near you: {0}",l_clear:"Clear list",l_none:"No shop near you has prices for these items yet.",l_how:"Chosen by: most items from your list first, then the prices closest to the cheapest.",l_remove:"Remove",widened:"Fewer than 3 shops within 10 km, so this shows within {0} km.",none_near:"No prices for this within {0} km of you yet.",wide:"Show all of {0}",title:"Food prices",tag:"The cheapest food near you, in any country. Free, no sign-up.",country:"Your country",filter:"Search countries…",city:"City or town (optional, for shops near you)",here:"Use my location",save:"Show prices",change:"Change",q:"What are you looking for? (milk, bread, coffee…)",go:"Search",looking:"Looking…",near:"Cheapest first, within {0} km",country_wide:"Cheapest first in {0}",nothing:"No prices for this in {0} yet.",first:"Be the first: add a price you see in the shop.",none:"No prices in {0} yet. Help start it: add the prices you see in your shop.",count:"{0} prices in {1} so far.",offline:"No internet right now. Try again in a moment.",city_nf:"That city was not found, so the whole country is shown.",pick:"Choose your country first.",per_kg:"/ kg",per_l:"/ litre",per_piece:"each",paid:"paid {0}",offer:"offer",seen:"seen {0}",source:"Prices from Open Prices, added by people like you. Prices change, so check in the shop.",add:"Add a price",start:"Type what you need, or pick one:",phone:"On a phone: open this page and choose “Add to Home Screen” to keep it like an app."},
@@ -126,6 +126,7 @@ function load() { try { return JSON.parse(localStorage.getItem("sfa-foodprices")
 function keep(p) { try { localStorage.setItem("sfa-foodprices", JSON.stringify(p)); } catch (e) {} }
 
 let place = load(), chosen = place ? place.code : null;
+if (place && place.city && !place.v9 && place.lat != null && !place.gps) { F.findCity(place.city, place.code).then(c => { if (c) { Object.assign(place, {lat: c.lat, lon: c.lon, v9: true}); keep(place); } }).catch(() => {}); }
 const all = F.countries(lang);
 function drawCountries() {
   const w = F.norm($("filter").value);
@@ -160,7 +161,7 @@ $("here").onclick = () => {
   navigator.geolocation.getCurrentPosition(async pos => {
     try {
       const w = await F.whereAmI(pos.coords.latitude, pos.coords.longitude);
-      $("city").value = w.city; place = {code: w.code, lat: pos.coords.latitude, lon: pos.coords.longitude, city: w.city};
+      $("city").value = w.city; place = {code: w.code, lat: pos.coords.latitude, lon: pos.coords.longitude, city: w.city, gps: true};
       $("pickmsg").textContent = ""; if (w.code) choose(w.code);
     } catch (e) { $("pickmsg").textContent = W.offline; }
   }, () => { $("pickmsg").textContent = ""; }, {timeout: 15000});
@@ -172,7 +173,7 @@ $("save").onclick = async () => {
   if (place && place.code === chosen && place.city === city && place.lat != null) p = place;
   else if (city) {
     $("pickmsg").textContent = W.looking;
-    try { const c = await F.findCity(city, chosen); if (c) Object.assign(p, {lat: c.lat, lon: c.lon}); else $("pickmsg").textContent = W.city_nf; }
+    try { const c = await F.findCity(city, chosen); if (c) Object.assign(p, {lat: c.lat, lon: c.lon, v9: true}); else $("pickmsg").textContent = W.city_nf; }
     catch (e) { $("pickmsg").textContent = W.offline; return; }
   }
   place = p; keep(p); showShop();
