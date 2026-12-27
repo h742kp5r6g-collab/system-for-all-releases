@@ -12,3 +12,8 @@ The ASUS opens it in its own window (`src/foodprices`).
   To rebuild the database: run `database.sql` in the Supabase SQL editor.
   Free projects pause after 7 days without use: Supabase dashboard -> FoodPrices -> Restore.
 - Tests: `node tests/test_foodprices_web.js` (logic), `bash install/test-accounts.sh` (everything).
+- Reading price photos with a free AI: Supabase Edge Function `read-prices` (source: `server/read-prices.ts`).
+  It uses Google Gemini's free tier with the project secret `GEMINI_API_KEY` (or Claude with `ANTHROPIC_API_KEY`).
+  At most `AI_DAILY_LIMIT` (default 200) photos a day (table `ai_usage`, function `ai_take`, service role only).
+  Children's accounts (`?child=1`, set by `src/foodprices` outside sfa-parents) never use it.
+  No key: the page falls back to the phone's own reader (Tesseract) by itself.
