@@ -40,40 +40,39 @@ Rules: one entry per product you can see with a readable price; skip cut-off pro
 Pasta shapes (rigatoni, fusilli, penne, riccioli...) are en:pastas; rice kinds (jasmin, basmati, carnaroli...) are en:rices; potatoes en:potatoes.`;
 
 async function askGemini(key: string, parts: unknown[]): Promise<string> {
-  // the same models as Erika (src/sfa_ai.py): the newest first, then the backups. No "thinking": reading
-  // prices needs none, and it made a photo take 30-80 s. Each try has 40 s; after a timeout we stop.
-  const models = [Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
-  let last = "";
+  // Erika's models (src/sfa_ai.py). Google's free tier sometimes hangs for a minute, so two models are asked AT ONCE
+  // and the first good answer wins; if both fail, the other two. Each try has 35 s. No "thinking": reading prices needs none.
+  const first = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
+  const pairs = [[first, "gemini-3.5-flash-lite"], ["gemini-3.5-flash", "gemini-2.5-flash"]];
   const started = Date.now();
-  const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-  // Google's free tier is often "busy" (503) for a moment: two rounds over all models, a short pause between tries.
-  for (let round = 0; round < 2; round++) {
-    for (const model of models) {
-      for (const thinking of [true, false]) {        // first with thinking switched off; if the model refuses that (400), without the setting
-        if (Date.now() - started > 100_000) throw new Error("gemini: out of time (" + last.slice(0, 80) + ")");
-        const config: Record<string, unknown> = { temperature: 0, responseMimeType: "application/json" };
-        if (thinking) config.thinkingConfig = { thinkingBudget: 0 };
-        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40_000);
-        let r: Response;
-        try {
-          r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-            method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: ctl.signal,
-            body: JSON.stringify({ contents: [{ parts }], generationConfig: config }),
-          });
-        } catch (e) { clearTimeout(timer); console.log(`gemini ${model} failed after ${Date.now() - started} ms: ${String(e).slice(0, 80)}`); last = `${model}: timeout`; break; }
-        clearTimeout(timer);
-        console.log(`gemini r${round} ${model} thinking-off=${thinking} -> ${r.status} in ${Date.now() - started} ms`);
-        if (r.status === 400) { last = `${model}: 400 ` + (await r.text()).slice(0, 80); if (thinking) continue; break; }   // try without the setting, then the next model
-        if (!r.ok) { last = `${model}: ${r.status}`; await r.body?.cancel(); await sleep(1500); break; }                  // busy or unknown: a short pause, then the next model
+  const one = async (model: string): Promise<string> => {
+    for (const thinking of model.includes("lite") ? [false] : [true, false]) {   // lite refuses the thinking setting
+      const config: Record<string, unknown> = { temperature: 0, responseMimeType: "application/json" };
+      if (thinking) config.thinkingConfig = { thinkingBudget: 0 };
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 35_000);
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: ctl.signal,
+          body: JSON.stringify({ contents: [{ parts }], generationConfig: config }),
+        });
+        console.log(`gemini ${model} thinking-off=${thinking} -> ${r.status} in ${Date.now() - started} ms`);
+        if (r.status === 400 && thinking) { await r.body?.cancel(); continue; }
+        if (!r.ok) { await r.body?.cancel(); throw new Error(`${model}: ${r.status}`); }
         const out = await r.json();
         const text = ((out.candidates || [])[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
-        if (text) return text;
-        last = `${model}: empty answer`; break;
-      }
+        if (!/\{/.test(text)) throw new Error(`${model}: empty answer`);
+        return text;
+      } catch (e) { if (ctl.signal.aborted) console.log(`gemini ${model} gave no answer in 35 s`); throw e; }
+      finally { clearTimeout(timer); }
     }
-    await sleep(3000);
+    throw new Error(`${model}: refused`);
+  };
+  let last = "";
+  for (const pair of pairs) {
+    try { return await Promise.any(pair.map(one)); }
+    catch (e) { last = String((e as AggregateError).errors?.map(String).join("; ") || e).slice(0, 200); }
   }
-  throw new Error("gemini: no model answered (" + last.slice(0, 120) + ")");
+  throw new Error("gemini: no model answered (" + last + ")");
 }
 
 async function askClaude(key: string, content: unknown[]): Promise<string> {
