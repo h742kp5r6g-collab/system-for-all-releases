@@ -7,7 +7,7 @@
   const GEO = "https://nominatim.openstreetmap.org";
   const ADD_URL = "https://prices.openfoodfacts.org/app";
   const RECENT_DAYS = 180;
-  const RADII = [10, 40];
+  const LOCAL_KM = 10;   // 27 Dec (Giulio): "local should be max 10 km from my location"
 
   // Common items: Open Food Facts category, unit to compare in, words people type (13 languages).
   // The first word of a language is its button label.
@@ -104,8 +104,10 @@
     return (d.items || []).filter(p => p.code && p.price_count).map(p => p.code);
   }
 
-  // place = {code: "SE", lat?, lon?}. Returns {prices, far}: far = km, "country", or null.
-  async function search(place, word, fetcher, today) {
+  // place = {code: "SE", lat?, lon?}. With a point on the map: only shops within LOCAL_KM, never further.
+  // The whole country only without a point, or when the person asks for it (wide = true).
+  // Returns {prices, far}: far = LOCAL_KM, "country", or null (nothing found).
+  async function search(place, word, fetcher, today, wide) {
     const item = findItem(word);
     let whats;
     if (item) whats = [{category_tag: item[0]}, {product__categories_tags__contains: item[0]}];
@@ -119,11 +121,11 @@
       for (const what of whats) found = found.concat((await getJson(pricesUrl(where, what, today), fetcher)).items || []);
       return found;
     }
-    if (place.lat != null && place.lon != null) {
-      for (const r of RADII) {
-        const found = await all({lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: r});
-        if (found.length) return {prices: found, far: r};
-      }
+    const local = place.lat != null && place.lon != null && !wide;
+    if (local) {
+      const found = (await all({lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: LOCAL_KM}))
+        .filter(p => { const d = km(place, p.location); return d == null || d <= LOCAL_KM + 0.05; });  // a second check here
+      return {prices: found, far: found.length ? LOCAL_KM : null};
     }
     if (place.code) {
       const found = await all({location__osm_address_country_code: place.code});
@@ -184,7 +186,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, LOCAL_KM, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
