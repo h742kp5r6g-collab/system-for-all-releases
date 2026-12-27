@@ -45,27 +45,33 @@ async function askGemini(key: string, media: string, image: string): Promise<str
   const models = [Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
   let last = "";
   const started = Date.now();
-  for (const model of models) {
-    for (const thinking of [true, false]) {          // first with thinking switched off; if a model refuses that, without the setting
-      if (Date.now() - started > 100_000) throw new Error("gemini: out of time");
-      const config: Record<string, unknown> = { temperature: 0, responseMimeType: "application/json" };
-      if (thinking) config.thinkingConfig = { thinkingBudget: 0 };
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40_000);
-      let r: Response;
-      try {
-        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: ctl.signal,
-          body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }], generationConfig: config }),
-        });
-      } catch (e) { clearTimeout(timer); console.log(`gemini ${model} failed after ${Date.now() - started} ms: ${String(e).slice(0, 80)}`); throw new Error("gemini " + model + ": " + String(e).slice(0, 80)); }
-      clearTimeout(timer);
-      console.log(`gemini ${model} thinking-off=${thinking} -> ${r.status} in ${Date.now() - started} ms`);
-      if (r.status === 400 && thinking) { last = await r.text(); if (/thinking/i.test(last)) continue; throw new Error("gemini 400 " + last.slice(0, 200)); }
-      if ([404, 429, 500, 503].includes(r.status)) { last = `${model}: ${r.status}`; break; }   // unknown or busy: the next model (like Erika)
-      if (!r.ok) throw new Error("gemini " + model + " " + r.status + " " + (await r.text()).slice(0, 200));
-      const out = await r.json();
-      return ((out.candidates || [])[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
+  const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  // Google's free tier is often "busy" (503) for a moment: two rounds over all models, a short pause between tries.
+  for (let round = 0; round < 2; round++) {
+    for (const model of models) {
+      for (const thinking of [true, false]) {        // first with thinking switched off; if the model refuses that (400), without the setting
+        if (Date.now() - started > 100_000) throw new Error("gemini: out of time (" + last.slice(0, 80) + ")");
+        const config: Record<string, unknown> = { temperature: 0, responseMimeType: "application/json" };
+        if (thinking) config.thinkingConfig = { thinkingBudget: 0 };
+        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40_000);
+        let r: Response;
+        try {
+          r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+            method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: ctl.signal,
+            body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }], generationConfig: config }),
+          });
+        } catch (e) { clearTimeout(timer); console.log(`gemini ${model} failed after ${Date.now() - started} ms: ${String(e).slice(0, 80)}`); last = `${model}: timeout`; break; }
+        clearTimeout(timer);
+        console.log(`gemini r${round} ${model} thinking-off=${thinking} -> ${r.status} in ${Date.now() - started} ms`);
+        if (r.status === 400) { last = `${model}: 400 ` + (await r.text()).slice(0, 80); if (thinking) continue; break; }   // try without the setting, then the next model
+        if (!r.ok) { last = `${model}: ${r.status}`; await r.body?.cancel(); await sleep(1500); break; }                  // busy or unknown: a short pause, then the next model
+        const out = await r.json();
+        const text = ((out.candidates || [])[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
+        if (text) return text;
+        last = `${model}: empty answer`; break;
+      }
     }
+    await sleep(3000);
   }
   throw new Error("gemini: no model answered (" + last.slice(0, 120) + ")");
 }
