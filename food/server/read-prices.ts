@@ -39,7 +39,7 @@ Rules: one entry per product you can see with a readable price; skip cut-off pro
 "shop" = the shop or chain name if written (e.g. "ICA Kvantum Lerum", "Lidl"). Decimal commas become dots. Never guess a number you cannot read.
 Pasta shapes (rigatoni, fusilli, penne, riccioli...) are en:pastas; rice kinds (jasmin, basmati, carnaroli...) are en:rices; potatoes en:potatoes.`;
 
-async function askGemini(key: string, media: string, image: string): Promise<string> {
+async function askGemini(key: string, parts: unknown[]): Promise<string> {
   // the same models as Erika (src/sfa_ai.py): the newest first, then the backups. No "thinking": reading
   // prices needs none, and it made a photo take 30-80 s. Each try has 40 s; after a timeout we stop.
   const models = [Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
@@ -58,7 +58,7 @@ async function askGemini(key: string, media: string, image: string): Promise<str
         try {
           r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, signal: ctl.signal,
-            body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }] }], generationConfig: config }),
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: config }),
           });
         } catch (e) { clearTimeout(timer); console.log(`gemini ${model} failed after ${Date.now() - started} ms: ${String(e).slice(0, 80)}`); last = `${model}: timeout`; break; }
         clearTimeout(timer);
@@ -76,15 +76,141 @@ async function askGemini(key: string, media: string, image: string): Promise<str
   throw new Error("gemini: no model answered (" + last.slice(0, 120) + ")");
 }
 
-async function askClaude(key: string, media: string, image: string): Promise<string> {
+async function askClaude(key: string, content: unknown[]): Promise<string> {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-5-5", max_tokens: 3000,
-      messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: media, data: image } }, { type: "text", text: PROMPT }] }] }),
+      messages: [{ role: "user", content }] }),
   });
   if (!r.ok) throw new Error("claude " + r.status + " " + (await r.text()).slice(0, 200));
   const out = await r.json();
   return (out.content || []).map((c: { text?: string }) => c.text || "").join("");
+}
+
+
+// ---- A shop's web page (27 Dec, Giulio: "type the web page, select the store and the system updates").
+// We fetch the page ourselves, as an honest app with its own name, only when the shop's robots.txt allows it,
+// never past a block (401/403/429 = the shop said no), then the AI reads the page's text (faster than a picture).
+const UA = "SystemForAll-FoodPrices/1.0 (+https://h742kp5r6g-collab.github.io/system-for-all-releases/food/)";
+const BOT = "systemforall-foodprices";
+const PAGE_PROMPT = PROMPT.replace("You read food prices from ONE photo or screenshot (a shelf label, a supermarket website, an app, a leaflet).",
+  "You read food prices from the TEXT of ONE supermarket web page: its visible text, then its own product data (JSON).")
+  .replace("skip cut-off products", "skip products without a price; at most 60 products");
+
+class PageError extends Error {}
+
+// robots.txt: the group for our name, else for "*"; the longest matching rule wins, Allow on a tie (like Google)
+export function robotsAllows(txt: string, path: string, bot = BOT): boolean {
+  const groups: { agents: string[]; rules: [boolean, string][] }[] = [];
+  let cur: { agents: string[]; rules: [boolean, string][] } | null = null, lastWasAgent = false;
+  for (const raw of txt.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase(), val = m[2].trim();
+    if (key === "user-agent") {
+      if (!cur || !lastWasAgent) { cur = { agents: [], rules: [] }; groups.push(cur); }
+      cur.agents.push(val.toLowerCase()); lastWasAgent = true; continue;
+    }
+    lastWasAgent = false;
+    if (!cur) continue;
+    if (key === "allow" || key === "disallow") { if (val || key === "allow") cur.rules.push([key === "allow", val]); }
+  }
+  const mine = groups.filter((g) => g.agents.some((a) => a !== "*" && bot.startsWith(a)));
+  const use = mine.length ? mine : groups.filter((g) => g.agents.includes("*"));
+  let best = -1, ok = true;
+  for (const g of use) for (const [allow, pat] of g.rules) {
+    if (!pat) continue;
+    const re = new RegExp("^" + pat.replace(/[.+?^{}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*"));
+    if (re.test(path) && (pat.length > best || (pat.length === best && allow))) { best = pat.length; ok = allow; }
+  }
+  return ok;
+}
+
+function safeUrl(raw: string): URL {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { throw new PageError("bad_link"); }
+  const h = u.hostname.toLowerCase();
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.port || !h.includes(".") ||
+      /^[\d.]+$/.test(h) || h.includes(":") || /(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(h) || h.endsWith("supabase.co"))
+    throw new PageError("bad_link");
+  u.protocol = "https:";
+  return u;
+}
+
+async function get(u: URL, ms: number): Promise<Response> {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(u, { headers: { "User-Agent": UA, "Accept": "text/html,application/json;q=0.9,*/*;q=0.5", "Accept-Language": "sv,en;q=0.8" }, redirect: "manual", signal: ctl.signal }); }
+  catch { throw new PageError("unreachable"); }
+  finally { clearTimeout(t); }
+}
+
+const robotsCache = new Map<string, string>();
+async function allowed(u: URL): Promise<boolean> {
+  let txt = robotsCache.get(u.host);
+  if (txt === undefined) {
+    const r = await get(new URL("/robots.txt", u), 8000);
+    if (r.status >= 500) { await r.body?.cancel(); throw new PageError("unreachable"); }   // the shop is not answering: don't guess
+    txt = r.ok ? (await r.text()).slice(0, 500_000) : "";                                   // no robots.txt (404): allowed
+    if (r.status === 401 || r.status === 403) txt = "User-agent: *\nDisallow: /";           // robots.txt itself refused: treat as no
+    robotsCache.set(u.host, txt);
+  }
+  return robotsAllows(txt, u.pathname + u.search);
+}
+
+// fetch one page: robots.txt first, each redirect checked again, at most 3 MB
+async function fetchPage(u: URL): Promise<{ body: string; type: string; url: URL }> {
+  for (let hop = 0; hop < 4; hop++) {
+    if (!(await allowed(u))) throw new PageError("robots");
+    const r = await get(u, 15_000);
+    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { await r.body?.cancel(); u = safeUrl(new URL(r.headers.get("location")!, u).href); continue; }
+    if ([401, 403, 429].includes(r.status)) { await r.body?.cancel(); throw new PageError("blocked"); }
+    if (!r.ok) { await r.body?.cancel(); throw new PageError("unreachable"); }
+    const reader = r.body!.getReader(); const chunks: Uint8Array[] = []; let size = 0;
+    while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 3_000_000) { await reader.cancel(); break; } chunks.push(value); }
+    const all = new Uint8Array(size > 3_000_000 ? chunks.reduce((n, c) => n + c.length, 0) : size); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+    return { body: new TextDecoder().decode(all), type: r.headers.get("content-type") || "", url: u };
+  }
+  throw new PageError("unreachable");
+}
+
+const decode = (t: string) => t.replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+
+// the page as text for the AI: title, the shop's own product data (JSON-LD and data scripts with prices), the visible text
+export function pageText(html: string, type: string): string {
+  if (/json/.test(type) || /^\s*[\[{]/.test(html)) return html.slice(0, 60_000);
+  const title = decode((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "").trim();
+  const data: string[] = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs = m[1], body = m[2].trim();
+    if (/ld\+json/i.test(attrs) || (/(application\/json|__NEXT_DATA__|__NUXT|__INITIAL_STATE__)/i.test(attrs + body.slice(0, 200)) && /price/i.test(body))) data.push(body.slice(0, 25_000));
+  }
+  const visible = decode(html.replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr|td|span|a)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
+  return ("TITLE: " + title + "\n\nVISIBLE TEXT:\n" + visible.slice(0, 30_000) + "\n\nPAGE DATA:\n" + data.join("\n").slice(0, 30_000)).slice(0, 60_000);
+}
+const hasPrices = (t: string) => /\d+[.,]\d{2}\b|"price"\s*:\s*"?\d/i.test(t);
+
+// Lidl's search page fills its products in the browser; its own search data (same address, under /q/api/) is used instead,
+// again only if robots.txt allows it
+function lidlData(u: URL): URL | null {
+  if (!/(^|\.)lidl\.[a-z.]+$/.test(u.hostname) || !u.pathname.startsWith("/q/search")) return null;
+  const q = u.searchParams.get("q"); if (!q) return null;
+  const cc = (u.hostname.split(".").pop() || "se").toUpperCase(), lang = cc === "SE" ? "sv" : cc === "GB" || cc === "IE" ? "en" : cc.toLowerCase();
+  return new URL(`/q/api/search?q=${encodeURIComponent(q)}&assortment=${cc}&locale=${lang}_${cc}&version=v2.0.0&fetchsize=48`, u);
+}
+
+async function readPage(raw: string): Promise<{ text: string; host: string }> {
+  const u = safeUrl(raw);
+  const page = await fetchPage(u);
+  let text = pageText(page.body, page.type);
+  if (!hasPrices(text)) {
+    const alt = lidlData(page.url);
+    if (alt) { try { const d = await fetchPage(alt); const t2 = pageText(d.body, d.type); if (hasPrices(t2)) text = "TITLE: Lidl " + (u.searchParams.get("q") || "") + "\n\nPAGE DATA:\n" + t2; } catch (e) { if (e instanceof PageError && e.message !== "unreachable") throw e; } }
+  }
+  if (!hasPrices(text)) throw new PageError("no_prices");
+  return { text, host: page.url.hostname.replace(/^www\./, "") };
 }
 
 Deno.serve(async (req: Request) => {
@@ -92,13 +218,15 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "post only" }, 405);
   const gemini = Deno.env.get("GEMINI_API_KEY"), claude = Deno.env.get("ANTHROPIC_API_KEY");
   if (!gemini && !claude) return json({ error: "no_key" }, 503);
-  let body: { image?: string; media_type?: string; child?: boolean };
+  let body: { image?: string; media_type?: string; child?: boolean; url?: string };
   try { body = await req.json(); } catch { return json({ error: "bad json" }, 400); }
   // Children's accounts: no online AI here (Gemini never; Claude only when a parent allows it - not built yet)
   if (body.child) return json({ error: "not for children" }, 403);
+  const link = typeof body.url === "string" ? body.url.slice(0, 2000) : "";
   const image = String(body.image || "");
   const media = ["image/jpeg", "image/png", "image/webp"].includes(String(body.media_type)) ? String(body.media_type) : "image/jpeg";
-  if (!/^[A-Za-z0-9+/=]+$/.test(image) || image.length < 1000 || image.length > 2_800_000) return json({ error: "bad image" }, 400);
+  if (!link && (!/^[A-Za-z0-9+/=]+$/.test(image) || image.length < 1000 || image.length > 2_800_000)) return json({ error: "bad image" }, 400);
+  if (link) { try { safeUrl(link); } catch { return json({ error: "bad_link" }, 400); } }
 
   const url = Deno.env.get("SUPABASE_URL"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   try {
@@ -109,8 +237,21 @@ Deno.serve(async (req: Request) => {
     if (!t.ok || (await t.json()) !== true) return json({ error: "limit" }, 429);
   } catch { return json({ error: "limit check failed" }, 503); }
 
+  let gParts: unknown[], cContent: unknown[], host: string | null = null;
+  if (link) {
+    let page: { text: string; host: string };
+    try { page = await readPage(link); }
+    catch (e) { const why = e instanceof PageError ? e.message : "unreachable"; console.log(`page ${why}: ${link.slice(0, 120)}`); return json({ error: why }, 422); }
+    host = page.host;
+    console.log(`page ${host}: ${page.text.length} chars`);
+    gParts = [{ text: PAGE_PROMPT + "\n\nWEB PAGE (" + host + "):\n" + page.text }];
+    cContent = [{ type: "text", text: PAGE_PROMPT + "\n\nWEB PAGE (" + host + "):\n" + page.text }];
+  } else {
+    gParts = [{ inline_data: { mime_type: media, data: image } }, { text: PROMPT }];
+    cContent = [{ type: "image", source: { type: "base64", media_type: media, data: image } }, { type: "text", text: PROMPT }];
+  }
   let text = "";
-  try { text = !gemini ? await askClaude(claude!, media, image) : await askGemini(gemini, media, image); }
+  try { text = !gemini ? await askClaude(claude!, cContent) : await askGemini(gemini, gParts); }
   catch (e) { console.log("ai error: " + String(e).slice(0, 300)); return json({ error: "ai", detail: String(e).slice(0, 300) }, 502); }
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return json({ error: "no json" }, 502);
@@ -118,14 +259,14 @@ Deno.serve(async (req: Request) => {
     const data = JSON.parse(m[0]);
     const num = (v: unknown) => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v;
       return typeof n === "number" && isFinite(n) && n > 0 && n < 100000 ? Math.round(n * 100) / 100 : null; };
-    const products = (Array.isArray(data.products) ? data.products : []).slice(0, 40).map((p: Record<string, unknown>) => ({
+    const products = (Array.isArray(data.products) ? data.products : []).slice(0, 60).map((p: Record<string, unknown>) => ({
       name: String(p.name || "").slice(0, 120), size: p.size ? String(p.size).slice(0, 40) : null,
       qty: num(p.qty), qty_unit: p.qty_unit === "g" || p.qty_unit === "ml" ? p.qty_unit : null,
       price: num(p.price), unit_price: num(p.unit_price), per: ["kg", "l", "piece"].includes(String(p.per)) ? p.per : null,
       offer_text: p.offer_text ? String(p.offer_text).slice(0, 60) : null, offer_price: num(p.offer_price),
       offer_unit_price: num(p.offer_unit_price), item: ITEMS.includes(String(p.item)) ? p.item : null,
     })).filter((p: { name: string; price: number | null; offer_price: number | null }) => p.name && (p.price || p.offer_price));
-    return json({ shop: data.shop ? String(data.shop).slice(0, 120) : null, products, by: !gemini ? "claude" : "gemini" });
+    return json({ shop: data.shop ? String(data.shop).slice(0, 120) : null, page: host, products, by: !gemini ? "claude" : "gemini" });
   } catch { return json({ error: "bad json from ai" }, 502); }
 });
 
