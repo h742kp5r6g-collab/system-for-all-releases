@@ -220,8 +220,12 @@
       const openCount = found.length;
       let sharedCount = 0;
       try {   // + what families scanned with the app
-        const shared = (await sharedNear(place, item ? item[0] : null, item ? null : codesFor, limit, fetcher))
-          .filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; });
+        let shared = await sharedNear(place, item ? item[0] : null, item ? null : codesFor, limit, fetcher).catch(() => []);
+        if (!item) {   // a name the app doesn't know as an item ("julmust"): what families scanned by that name
+          const seen = new Set(shared.map(p => p.id));
+          shared = shared.concat((await sharedByName(place, word, limit, fetcher)).filter(p => !seen.has(p.id)));
+        }
+        shared = shared.filter(p => { const d = km(place, p.location); return d != null && d <= limit + 0.05; });
         sharedCount = shared.length; found = found.concat(shared);
       } catch (e) {}
       return {prices: found, far: found.length ? limit : null, counts: {open: openCount, shared: sharedCount}};
@@ -260,6 +264,10 @@
     const rows = await rpc("price_near", {p_lat: place.lat, p_lon: place.lon, p_km: km, p_item_tag: tag || null, p_codes: codes && codes.length ? codes : null}, fetcher);
     return (rows || []).map(sharedToPrice);
   }
+  async function sharedByName(place, text, km, fetcher) {
+    if (place.lat == null || plain(text).length < 3) return [];
+    return ((await rpc("price_near_name", {p_lat: place.lat, p_lon: place.lon, p_km: km, p_text: String(text).trim().slice(0, 60)}, fetcher)) || []).map(sharedToPrice);
+  }
   async function sharedAdd(p, fetcher) {
     return rpc("price_add", {p_item_tag: p.tag || null, p_code: p.code || null, p_name: p.name || null, p_size: p.size || null,
       p_price: p.price, p_qty: p.qty || null, p_qty_unit: p.qtyUnit || null, p_unit_price: p.unitPrice || null, p_per: p.per || null,
@@ -279,7 +287,7 @@
     for (let i = 0; i < raw.length; i++) {
       const a = raw[i], b = raw[i + 1] || "";
       const lettersA = (a.match(/\p{L}/gu) || []).length;
-      const UI = /^(lägg till|köp|sponsrad|add|buy|aggiungi|in den warenkorb|ajouter|añadir|favoriter|ta bort|visa)/i;
+      const UI = /^(lägg till|köp|sponsrad|add|buy|aggiungi|in den warenkorb|ajouter|añadir|favoriter|ta bort|visa|lidl plus|plus price|plus-?favoriter|veckans|available|gäller|erbj|extrapris|kampanj|medlemspris|klubbpris)/i;
       const SIZE1 = /\d+(?:[.,]\d+)?\s?(kg|g|gr|ml|cl|dl|l)\b/i;
       if (b && lettersA >= 5 && !/\d[.,:]\d{2}|\d{2,}/.test(a) && /^\d+(?:[.,]\d+)?\s?(kg|g|gr|ml|cl|dl|l)\b/i.test(b) && !/\d[.,:]\d{2}/.test(b)) {
         lines.push(a + " " + b); i++;                                           // "Mezzi Rigatoni Al Bronzo" + "500g Barilla"
@@ -299,10 +307,22 @@
     let offerCtx = false;
     for (const line of lines) {
       const prices = [...line.matchAll(PRICE)].map(m => num(m[1] + "." + (m[3] === "-" ? "00" : m[3])));
+      if (/(^|\s)-\s?\d{1,2}\s?%/.test(line) || /\b(plus price|plus-pris|plus pris|medlemspris|klubbpris|extrapris|rea)\b/i.test(line)) {
+        if (!prices.length || /%/.test(line)) {                            // "Lidl Plus Price -38%"
+          const pct = line.match(/-\s?\d{1,2}\s?%/);
+          const who = /lidl plus|plus price/i.test(line) ? "Lidl Plus" : /medlem|klubb|stammis/i.test(line) ? line.replace(/-\s?\d.*$/, "").trim() : "";
+          if (pct || who) r.offerText = [who || r.offerText, pct ? pct[0].replace(/\s/g, "") : ""].filter(Boolean).join(" ").slice(0, 60);
+          offerCtx = true;
+          if (!prices.length) continue;
+        }
+      }
+      const until = line.match(/(\d{1,2})[./](\d{1,2})\.?\s*[-–]\s*(\d{1,2})[./](\d{1,2})/);   // "Available 21.12 - 27.12"
+      if (until && !/kr|€|\$/.test(line)) { r.until = until[3] + "." + until[4]; continue; }
       const multi = line.match(/(\d)\s*(?:st\s*)?(?:för|for|x|per|pour|per\s*la)\s*(\d{1,4}(?:[.,:]\d{2})?)\s*(kr|€|eur|:-|sek|\$|£)?/i);
       if (multi && +multi[1] > 1 && +multi[1] < 10) {                    // "2 för 48 kr"
         r.offerPrice = Math.round(num(multi[2]) / +multi[1] * 100) / 100;
-        r.offerText = multi[0].trim().replace(/\s+/g, " ").slice(0, 60);
+        const who = /^(Lidl Plus|Medlemspris|Klubbpris|Stammispris)/i.exec(r.offerText || "");
+        r.offerText = ((who ? who[0] + " " : "") + multi[0].trim().replace(/\s+/g, " ")).slice(0, 60);
         if (!/kr|€|:-|\$|£/i.test(r.offerText)) r.offerText += "";
         offerCtx = true; continue;
       }
@@ -327,7 +347,14 @@
       if (!r.name && sz && letters >= 5 && !/\bkr\b|€|\$|£/i.test(line) && !prices.length) {
         r.name = line.slice(0, 120); setSize(sz); continue;
       }
+      if (prices.length && offerCtx && r.offerPrice == null) { r.offerPrice = prices[0]; offerCtx = false; continue; }
       if (prices.length && r.price == null && !/%/.test(line.replace(/\d+[,.]\d%/, ""))) r.price = prices[0];
+      // a size alone on its line, after the price ("5 dl", "600 g")
+      const alone = line.match(/^(\d+(?:[.,]\d+)?)\s?(kg|g|gr|ml|cl|dl|l|liter)\.?$/i);
+      if (alone && r.qty == null) { setSize(alone); continue; }
+      // a name without a size ("Svensk potatis", "Gräddfil 12%")
+      const stop = /^(lidl plus|plus-?favoriter|veckans|available|gäller|sponsrad|lägg till|erbjudande|offers?|coupons?|leaflet|account|home|erbjudanden|favoriter|recept|listor)\b/i;
+      if (!r.name && !prices.length && (line.match(/\p{L}/gu) || []).length >= 5 && !stop.test(line) && !/kr\b|€|\$|:-/i.test(line)) r.nameGuess = r.nameGuess || line.slice(0, 120);
       offerCtx = false;
     }
     function setSize(m) {
@@ -338,6 +365,11 @@
       r.qty = Math.round(q); r.size = m[0].replace(/\s+/g, "");
     }
     if (!r.per && r.offerPer) r.per = r.offerPer;
+    if (!r.name && r.nameGuess) r.name = r.nameGuess;
+    delete r.nameGuess;
+    if (r.offerPrice == null && r.offerUnitPrice != null && r.qty == null) r.offerPrice = r.offerUnitPrice;   // "7,90 kr/kg"
+    if (r.price == null && r.unitPrice != null && r.qty == null && r.offerPrice != null) r.price = r.unitPrice; // "12,90 kr/kg" before
+    if (r.until && (r.offerPrice != null || r.offerText)) r.offerText = ((r.offerText || "") + " → " + r.until).trim().slice(0, 60);
     if (r.price == null && r.unitPrice != null && r.offerPrice == null) r.price = r.unitPrice;
     r.offer = r.offerPrice != null || OFFERWORD.test(t);
     return r;
@@ -352,6 +384,14 @@
     const L = (lines || []).map(l => ({text: String(l.text || "").trim(), x0: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1}))
       .filter(l => l.text && l.x1 > l.x0);
     if (!L.length) return [];
+    // only the product area: from a few lines above the first price down (headers and menus sit above it)
+    const PRICEISH0 = /\d[.,:]\d{2}|\d\s*(för|for|x)\s*\d|\d+:-|ord\.?\s*pris/i;
+    const heights = L.map(l => l.y1 - l.y0).sort((a, b) => a - b), lh = heights[Math.floor(heights.length / 2)] || 20;
+    const anchors = L.filter(l => PRICEISH0.test(l.text));
+    if (anchors.length >= 2) {
+      const top = Math.min(...anchors.map(a => a.y0)) - lh * 6;
+      for (let i = L.length - 1; i >= 0; i--) if (L[i].y1 < top) L.splice(i, 1);
+    }
     const widths = L.map(l => l.x1 - l.x0).sort((a, b) => a - b);
     const typical = widths[Math.floor(widths.length / 2)] || 1;
     // columns: a line joins the column it overlaps most (wide lines, like page headers, are left out)
@@ -366,19 +406,59 @@
       else cols.push({x0: l.x0, x1: l.x1, lines: [l]});
     }
     const cards = [];
+    const PRICEISH = /\d[.,:]\d{2}|\d\s*(för|for|x)\s*\d|\d+:-/i;
     for (const c of cols.sort((a, b) => a.x0 - b.x0)) {
-      let cur = [];
-      const flush = () => { if (cur.length) cards.push(cur.map(l => l.text).join("\n")); cur = []; };
-      const sorted = c.lines.sort((a, b) => a.y0 - b.y0);
-      for (let i = 0; i < sorted.length; i++) {
-        const l = sorted[i], letters = (l.text.match(/\p{L}/gu) || []).length;
-        const nameLike = letters >= 5 && !/\d[.,:]\d{2}/.test(l.text) && (SIZE.test(l.text) || (sorted[i + 1] && /^\d+(?:[.,]\d+)?\s?(kg|g|ml|cl|l)\b/i.test(sorted[i + 1].text)));
-        if (nameLike && cur.some(x => /\d[.,:]\d{2}|för|for/i.test(x.text))) flush();
-        cur.push(l);
+      // pieces at the same height in one card are one line again ("3 for" + "48 kr" -> "3 for 48 kr")
+      const byY = c.lines.sort((a, b) => a.y0 - b.y0), merged = [];
+      for (const l of byY) {
+        const h = l.y1 - l.y0, last = merged[merged.length - 1];
+        if (last && Math.abs((last.y0 + last.y1) / 2 - (l.y0 + l.y1) / 2) < Math.max(h, last.y1 - last.y0) * 0.6) {
+          const parts = [last, l].sort((a, b) => a.x0 - b.x0);
+          merged[merged.length - 1] = {text: parts[0].text + " " + parts[1].text, x0: Math.min(last.x0, l.x0), x1: Math.max(last.x1, l.x1),
+            y0: Math.min(last.y0, l.y0), y1: Math.max(last.y1, l.y1)};
+        } else merged.push(l);
+      }
+      let cur = null;
+      const flush = () => { if (cur && cur.length) cards.push(cur.map(l => l.text).join("\n")); cur = null; };
+      for (let i = 0; i < merged.length; i++) {
+        const l = merged[i], letters = (l.text.match(/\p{L}/gu) || []).length;
+        const stop = /^(lidl plus|plus-?favoriter|veckans|available|gäller|sponsrad|lägg till|ord\.?\s*pris|erbj|-\s?\d)/i;
+        const nameLike = letters >= 5 && !/\d[.,:]\d{2}|kr\b|:-/.test(l.text) && !stop.test(l.text);
+        // a card starts at a name with a price a few lines below it (menus and headers above the products have none)
+        const priceSoon = merged.slice(i + 1, i + 6).some(x => PRICEISH.test(x.text));
+        if (nameLike && priceSoon && (!cur || cur.some(x => PRICEISH.test(x.text)))) { flush(); cur = []; }
+        if (cur) cur.push(l);
       }
       flush();
     }
     return cards.map(parseTag).filter(r => r.name && (r.price != null || r.offerPrice != null));
+  }
+
+  // A real photo of a grid: the reader often gives one line straight across all the cards. From its single
+  // words (with boxes) we build lines again: words on the same height, split where the gap between two
+  // words is wide (the space between two cards). words: [{text, bbox: {x0, y0, x1, y1}}]
+  function linesFromWords(words) {
+    const W = (words || []).map(w => ({text: String(w.text || "").trim(), x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1}))
+      .filter(w => w.text && w.x1 > w.x0 && w.y1 > w.y0).sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1));
+    const rows = [];
+    for (const w of W) {
+      const h = w.y1 - w.y0, cy = (w.y0 + w.y1) / 2;
+      const row = rows.find(r => Math.abs(r.cy - cy) < Math.max(h, r.h) * 0.5);
+      if (row) { row.words.push(w); row.h = Math.max(row.h, h); } else rows.push({cy, h, words: [w]});
+    }
+    const out = [];
+    for (const r of rows) {
+      const ws = r.words.sort((a, b) => a.x0 - b.x0);
+      let seg = [ws[0]];
+      const push = () => out.push({text: seg.map(x => x.text).join(" "), bbox: {x0: seg[0].x0, x1: seg[seg.length - 1].x1,
+        y0: Math.min(...seg.map(x => x.y0)), y1: Math.max(...seg.map(x => x.y1))}});
+      for (let i = 1; i < ws.length; i++) {
+        const gap = ws[i].x0 - ws[i - 1].x1, h = Math.max(ws[i].y1 - ws[i].y0, ws[i - 1].y1 - ws[i - 1].y0);
+        if (gap > Math.max(h * 2.2, 36)) { push(); seg = [ws[i]]; } else seg.push(ws[i]);
+      }
+      push();
+    }
+    return out;
   }
 
   // Which shop the photo is from, if its name is written on it ("ICA Kvantum Lerum" at the top of ICA's page).
@@ -391,6 +471,12 @@
       const hit = words.filter(w => t.indexOf(" " + w + " ") >= 0).length;
       const sc = hit === words.length ? 10 + words.length : hit / words.length >= 0.66 && hit >= 2 ? hit : 0;
       if (sc > score) { best = s; score = sc; }
+    }
+    if (!best) {   // only the chain is named ("Lidl Plus Offers"): its nearest shop (shops come nearest first)
+      for (const s of shops || []) {
+        const brand = plain(s.name).split(/[^\p{L}\p{N}]+/u)[0];
+        if (brand && brand.length >= 3 && t.indexOf(" " + brand + " ") >= 0) return s;
+      }
     }
     return best;
   }
@@ -627,7 +713,7 @@
     return (t + " " + (cur || "")).trim();
   }
 
-  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, parseTag, cardsFromLines, detectShop, guessItem, productInfo, shopsHere, perUnit, currencyOf, sharedAdd, sharedNear, sharedToPrice, CHAINS, chainRows, chainStatus, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
+  const P = {API, GEO, ADD_URL, RECEIPT_URL, nearest, parseTag, cardsFromLines, linesFromWords, detectShop, guessItem, productInfo, shopsHere, perUnit, currencyOf, sharedAdd, sharedNear, sharedByName, sharedToPrice, CHAINS, chainRows, chainStatus, mergeRows, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
     findCity, whereAmI, productCodes, search, bestShop, topRows, wholeWord, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);

@@ -28,7 +28,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .muted{color:var(--muted)}.small{font-size:13px}.note{margin:8px 0}
 .res{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--card)}
 .res .n{font-weight:700;width:20px}.res .mid{flex:1;min-width:0}.res .shop{font-weight:600}
-.res .price{text-align:end;font-weight:700;white-space:nowrap}.res.first .price{color:var(--good)}
+.res .price{text-align:end;font-weight:700;max-width:52%}.res .price>div:first-child{white-space:nowrap}.res .price .small{font-weight:600}.res.first .price{color:var(--good)}
 .res .n{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;flex:none}
 .res.top .n{color:#fff}.res.m1 .n{background:#d4a017}.res.m2 .n{background:#8e979f}.res.m3 .n{background:#b06a32}
 .res.top{border-width:2px}.res.m1{border-color:#d4a017}
@@ -122,7 +122,7 @@ input[type=checkbox]{width:22px;height:22px;vertical-align:middle;margin:0 6px 0
 <footer class="small muted"><span id="t_source"></span><button type="button" id="t_add"></button></footer>
 <p class="small muted" id="t_phone"></p>
 </main>
-<script src="prices.js?v=18"></script>
+<script src="prices.js?v=21"></script>
 <script>
 const T = {
 en:{mu_found:"{0} products found on the photo",mu_save:"Save all ({0})",mu_saved:"✓ {0} prices shared – thank you!",of_text:"Offer",of_price:"Offer price each",of_normal:"normal {0}",sc_pickphoto:"Choose a photo or screenshot",sc_which:"Which shop is this price from?",ck_line:"Checked within {0} km: {1} prices from Open Prices, {2} scanned by families",ck_soon:"{0}: first prices tomorrow morning",ck_from:"{0}: prices from {1}",sc_btn:"Scan a price",sc_where:"Shop",sc_finding:"Finding the shop you are in…",sc_other:"Other shop (type the name)",sc_photo:"Take a photo of the shelf label",sc_reading:"Reading the label…",sc_product:"Product",sc_pick:"Which item is it?",sc_price:"Price",sc_unit:"Compare price",sc_offer:"On offer",sc_save:"Save and share",sc_thanks:"Thanks! Everyone near this shop can see it now.",sc_next:"Scan another",sc_noloc:"Turn on location so the app knows which shop you are in.",sc_check:"Check the price before saving.",sc_close:"Close",sc_fail:"Could not save. Check the internet and try again.",n_hint:"Nearest price: {0}, {1} km away – {2}",n_photo:"Photo of price tags",n_receipt:"Photo of a receipt",n_account:"The first time, Open Prices asks you to make a free account.",s_share:"Share with family",s_shared:"Shared list: everyone with the link sees and changes it.",s_copy:"Copy link",s_copied:"Link copied",s_leave:"Stop sharing on this device",s_err:"Can't reach the shared list right now. Trying again…",s_cleardone:"Remove ticked",s_title:"Our shopping list",s_bought:"Bought",t_prices:"Prices",t_list:"Shopping list",l_add:"Add to your list (milk, pasta…)",l_btn:"Add",l_empty:"Your list is empty. Write what you need, or tap below.",l_best:"Find the best shop",l_checking:"Checking prices: {0} of {1}…",l_title:"Best shop for your list",l_has:"{0} of {1} items",l_avg:"on average {0}% above the cheapest",l_avg0:"the cheapest for these items",l_others:"Other shops",l_peritem:"Cheapest shop for each item",l_missing:"No prices yet near you: {0}",l_clear:"Clear list",l_none:"No shop near you has prices for these items yet.",l_how:"Chosen by: most items from your list first, then the prices closest to the cheapest.",l_remove:"Remove",widened:"Fewer than 3 shops within 10 km, so this shows within {0} km.",none_near:"No prices for this within {0} km of you yet.",wide:"Show all of {0}",title:"Food prices",tag:"The cheapest food near you, in any country. Free, no sign-up.",country:"Your country",filter:"Search countries…",city:"City or town (optional, for shops near you)",here:"Use my location",save:"Show prices",change:"Change",q:"What are you looking for? (milk, bread, coffee…)",go:"Search",looking:"Looking…",near:"Cheapest first, within {0} km",country_wide:"Cheapest first in {0}",nothing:"No prices for this in {0} yet.",first:"Be the first: add a price you see in the shop.",none:"No prices in {0} yet. Help start it: add the prices you see in your shop.",count:"{0} prices in {1} so far.",offline:"No internet right now. Try again in a moment.",city_nf:"That city was not found, so the whole country is shown.",pick:"Choose your country first.",per_kg:"/ kg",per_l:"/ litre",per_piece:"each",paid:"paid {0}",offer:"offer",seen:"seen {0}",source:"Prices from Open Prices, added by people like you. Prices change, so check in the shop.",add:"Add a price",start:"Type what you need, or pick one:",phone:"On a phone: open this page and choose “Add to Home Screen” to keep it like an app."},
@@ -602,8 +602,11 @@ async function readPhoto(file) {
     if (SC.code && /^\d{6,14}$/.test(SC.code)) { try { SC.info = await F.productInfo(SC.code); } catch (e) {} }
     const o = await Tesseract.recognize(file, "swe+eng", {}, {text: true, blocks: true});
     read = F.parseTag(o.data.text); SC.read = read;
-    const lines = o.data.lines || (o.data.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || []));
-    const cards = F.cardsFromLines(lines);
+    const paraLines = o.data.lines || (o.data.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || []));
+    const words = o.data.words || paraLines.flatMap(l => l.words || []);
+    // lines rebuilt from single words (a row of cards is not one line); the reader's own lines if there are no words
+    let cards = words.length ? F.cardsFromLines(F.linesFromWords(words)) : [];
+    if (cards.length < 2) { const c2 = F.cardsFromLines(paraLines); if (c2.length > cards.length) cards = c2; }
     const named = F.detectShop(o.data.text, SC.shops);
     if (named) { $("sc_shop").value = named.osm; pickShop(); }
     if (cards.length >= 2) { $("sc_msg").textContent = ""; showMulti(cards); return; }
