@@ -8,8 +8,8 @@
   const ADD_URL = "https://prices.openfoodfacts.org/app";
   const RECENT_DAYS = 180;
   const BUTTONS = 18;     // the first 18 items get a quick button; the rest are found by typing
-  const LOCAL_KM = 10;   // 27 Dec (Giulio): "local should be max 10 km from my location"
-  const RINGS = [10, 25, 50, 100, 200, 400];   // then the whole country, until there are 3 shops   // ... "but should still show the top 3 lowest around": widen until 3 shops
+  const LOCAL_KM = 5;    // 27 Dec (Giulio, after a real test): "always around you, not too far ... max 5 km"
+  const RINGS = [LOCAL_KM];   // no widening: Landvetter, Lerum - never Landskrona
   const TOP = 3;
 
   // Common items: Open Food Facts category, unit to compare in, words people type (13 languages).
@@ -166,12 +166,10 @@
   async function search(place, word, fetcher, today, wide, readerLang) {
     const item = findItem(word, [readerLang, COUNTRY_LANG[place.code]].filter(Boolean));
     let whats;
+    let nameWords = null;
     if (item) {
       whats = [{category_tag: item[0]}, {product__categories_tags__contains: item[0]}];
-      const local = item[2][COUNTRY_LANG[place.code] || "en"] || item[2].en;     // "prosciutto" in Sweden -> "Skinka"
-      const codes = [];
-      for (const x of local.slice(0, 2)) for (const c of await productCodes(x, fetcher)) if (codes.indexOf(c) < 0) codes.push(c);
-      if (codes.length) whats.push({product_code__in: codes.slice(0, 30).join(",")});
+      nameWords = (item[2][COUNTRY_LANG[place.code] || "en"] || item[2].en).slice(0, 2);   // "prosciutto" in Sweden -> "Skinka"
     } else {
       const codes = await productCodes(word, fetcher);
       if (!codes.length) return {prices: [], far: null};
@@ -183,30 +181,39 @@
       return found;
     }
     const local = place.lat != null && place.lon != null && !wide;
+    // With an item: if its category has nothing, try products NAMED with the word, as a whole word only
+    // ("Mjölk 1,5%" yes; "Mjölkchoklad" and "Filmjölk" no).
+    async function allWithNames(where) {
+      let found = await all(where);
+      if (!found.length && nameWords) {
+        const codes = [];
+        for (const x of nameWords) for (const c of await productCodes(x, fetcher)) if (codes.indexOf(c) < 0) codes.push(c);
+        if (codes.length) {
+          const d = await getJson(pricesUrl(where, {product_code__in: codes.slice(0, 30).join(",")}, today), fetcher);
+          found = (d.items || []).filter(p => nameWords.some(x => wholeWord((p.product || {}).product_name || p.product_name || "", x)));
+        }
+      }
+      return found;
+    }
     if (local) {
-      // The country goes with every question too: if the server ever ignored the point, still only this
-      // country's shops come back; the distance is then measured here and sorted out ring by ring.
-      let last = null;
-      for (const ring of RINGS) {
-        const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: ring};
-        if (place.code) where.location__osm_address_country_code = place.code;
-        const found = (await all(where)).filter(p => { const d = km(place, p.location); return d == null || d <= ring + 0.05; });
-        // keep the nearest ring that gave the most shops: if widening finds no new shop, the note stays "10 km"
-        if (found.length && (!last || shops(found) > shops(last.prices))) last = {prices: found, far: ring};
-        if (shops(found) >= TOP) return last;
-      }
-      // 27 Dec (Giulio: "the lowest top 3"): still fewer than 3 shops -> the whole country fills up the 3
-      if (place.code) {
-        const found = await all({location__osm_address_country_code: place.code});
-        if (shops(found) > (last ? shops(last.prices) : 0)) return {prices: found, far: "country"};
-      }
-      return last || {prices: [], far: null};
+      // The country goes with the question too, and the distance is measured here as well:
+      // nothing further than LOCAL_KM is ever shown from a local search.
+      const where = {lat: Math.round(place.lat * 1e4) / 1e4, lon: Math.round(place.lon * 1e4) / 1e4, radius_km: LOCAL_KM};
+      if (place.code) where.location__osm_address_country_code = place.code;
+      const found = (await allWithNames(where)).filter(p => { const d = km(place, p.location); return d != null && d <= LOCAL_KM + 0.05; });
+      return {prices: found, far: found.length ? LOCAL_KM : null};
     }
     if (place.code) {
-      const found = await all({location__osm_address_country_code: place.code});
+      const found = await allWithNames({location__osm_address_country_code: place.code});
       if (found.length) return {prices: found, far: "country"};
+      return {prices: [], far: null};
     }
     return {prices: [], far: null};
+  }
+
+  function wholeWord(name, word) {
+    const n = " " + plain(name).replace(/[^\p{L}\p{N}]+/gu, " ") + " ", w = plain(word);
+    return /[\u3400-\u9fff]/.test(w) ? n.indexOf(w) >= 0 : n.indexOf(" " + w + " ") >= 0;
   }
 
   function shops(prices) {
@@ -265,6 +272,7 @@
   // At least TOP lines to show: one per shop (cheapest first), and if there are fewer shops than TOP,
   // the next cheapest products of those shops fill up ("another pasta at the same Lidl").
   function topRows(prices, place, wantUnit) {
+    if (wantUnit) prices = prices.filter(p => comparable(p)[1] === wantUnit);
     const rows = cheapestPerShop(prices, place, wantUnit);
     if (rows.length >= TOP) return rows;
     const shown = new Set(rows.map(r => r.id + "|" + r.product + "|" + r.price));
@@ -311,6 +319,6 @@
   }
 
   const P = {API, GEO, ADD_URL, LOCAL_KM, RINGS, TOP, BUTTONS, COUNTRY_LANG, plain, ITEMS, COUNTRIES, norm, findItem, label, countryName, countries, pricesUrl, countryCount,
-    findCity, whereAmI, productCodes, search, bestShop, topRows, comparable, shopName, km, cheapestPerShop, money};
+    findCity, whereAmI, productCodes, search, bestShop, topRows, wholeWord, comparable, shopName, km, cheapestPerShop, money};
   if (typeof module !== "undefined" && module.exports) module.exports = P; else root.FoodPrices = P;
 })(typeof self !== "undefined" ? self : this);
